@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <clipPath id="clipLogo550w">
+      <rect x="0" y="7.5" width="224" height="66.5"/>
+    </clipPath>
+    <radialGradient id="mRedGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#E60012" stop-opacity="0.36"/>
+      <stop offset="55%" stop-color="#B8000F" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#E60012" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="128" cy="128" r="110" fill="#050506" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="2.5"/>
+  <circle cx="144" cy="124" r="76" fill="url(#mRedGlow)"/>
+  <g transform="translate(36, 94) scale(0.82)" clip-path="url(#clipLogo550w)">
+    <g fill="none" stroke-width="7.2" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="10">
+      <path stroke="#F5F5F7" d="M 12.01 59.25 A 22.5 22.5 0 0 0 48.22 63.06"/>
+      <path stroke="#F5F5F7" d="M 46.5 10.5 L 24.0 10.5 L 16.37 31.81 A 22.5 22.5 0 0 1 54.50 48.00 A 23.5 23.5 0 0 0 95.46 63.72"/>
+      <path stroke="#F5F5F7" d="M 94.5 10.5 L 72.0 10.5 L 64.59 32.09 A 22.5 22.5 0 0 1 101.05 38.85 C 103.49 44.33 104.48 54.47 108.25 59.13 A 31.2 31.2 0 0 0 144.19 68.43"/>
+      <path stroke="#E60012" d="M 104.46 25.82 A 31.2 31.2 0 0 1 132.50 8.30 L 151.80 65.20 A 30.8 30.8 0 0 0 147.00 11.82"/>
+      <path stroke="#F5F5F7" d="M 167.2 25.0 L 173.2 8.2 L 191.8 68.5 L 211.8 8.2"/>
+    </g>
+  </g>
+</svg>

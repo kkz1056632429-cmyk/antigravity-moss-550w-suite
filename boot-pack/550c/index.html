@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="dark">
+<title>550C Terminal Boot</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: #050403;
+    overflow: hidden;
+    color-scheme: dark;
+  }
+  #host {
+    position: fixed;
+    inset: 0;
+    display: block;
+    z-index: 1;
+  }
+  #skip-pill {
+    position: fixed;
+    bottom: 18px;
+    right: 20px;
+    z-index: 2147483050;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(232, 160, 32, 0.28);
+    background: rgba(5, 4, 3, 0.55);
+    color: rgba(232, 160, 32, 0.72);
+    font: 10px/1.2 "Cascadia Mono", Consolas, monospace;
+    letter-spacing: 0.14em;
+    cursor: pointer;
+    opacity: 0.55;
+    transition: opacity 160ms ease, border-color 160ms ease, color 160ms ease;
+    user-select: none;
+  }
+  #skip-pill:hover {
+    opacity: 1;
+    border-color: rgba(232, 160, 32, 0.75);
+    color: #ffc043;
+  }
+</style>
+</head>
+<body>
+<div id="host"></div>
+<button id="skip-pill" type="button" title="跳过 (Esc / Space)">ESC 跳过</button>
+<script src="../sfx/cinema-sfx.js"></script>
+<script src="assets.js"></script>
+<script src="enhance.js"></script>
+<script src="show.js"></script>
+<script>
+(function () {
+  'use strict';
+  var params = new URLSearchParams(window.location.search);
+  var rawMode = params.get('mode');
+  var mode = rawMode === 'simple' ? 'simple' : 'full';
+  var rawScheme = params.get('scheme');
+  var scheme = (rawScheme === 'cyan' || rawScheme === 'green' || rawScheme === 'white') ? rawScheme : 'amber';
+  var rawSpeed = Number(params.get('speed'));
+  var speed = (Number.isFinite(rawSpeed) && rawSpeed > 0) ? Math.min(3, Math.max(0.5, rawSpeed)) : 1;
+  var chain = params.get('chain') === '1';
+
+  var HOST_CSS = [
+    ':host{position:fixed;inset:0;display:block;box-sizing:border-box;z-index:1;background:var(--bg,#050403)}',
+    ':host(.dsh550c-out){opacity:0;transition:opacity calc(420ms / var(--dsh550c-fade-rate, 1)) cubic-bezier(.4,0,.2,1) calc(200ms / var(--dsh550c-fade-rate, 1))}',
+    ':host(.dsh550c-out) .dsh550c-stage{opacity:0;transition:opacity calc(200ms / var(--dsh550c-fade-rate, 1)) ease-out}',
+    ':host(.dsh550c-out) .dsh550c-stage *,:host(.dsh550c-out) .dsh550c-stage *::after{animation-play-state:paused !important}',
+    ':host(.dsh550c-chain){opacity:1;transition:none}',
+    ':host(.dsh550c-chain) .dsh550c-stage{opacity:0;transition:opacity 220ms ease-out}',
+    ':host(.dsh550c-chain) .dsh550c-stage *,:host(.dsh550c-chain) .dsh550c-stage *::after{animation-play-state:paused !important}',
+    '.dsh550c-stage{height:100%}'
+  ].join('\n');
+
+  var schemeBg = {
+    amber: chain ? '#050506' : '#050403',
+    green: '#010601',
+    cyan: '#010608',
+    white: '#010101'
+  };
+  document.documentElement.style.background = schemeBg[scheme] || '#050506';
+  document.body.style.background = schemeBg[scheme] || '#050506';
+
+  var host = document.getElementById('host');
+  host.setAttribute('data-mode', mode);
+  if (scheme !== 'amber') host.setAttribute('data-scheme', scheme);
+  host.style.setProperty('--dsh550c-fade-rate', String(speed));
+
+  var shadow = host.attachShadow({ mode: 'open' });
+  var style = document.createElement('style');
+  style.textContent = HOST_CSS + '\n' + CSS_550C;
+  shadow.appendChild(style);
+
+  var stage = document.createElement('div');
+  stage.className = 'dsh550c-stage';
+  stage.innerHTML = BOOT_MARKUP + (mode === 'full' ? APP_MARKUP : '');
+  shadow.appendChild(stage);
+
+  var stopEnhance = null;
+  try {
+    if (typeof enhanceShow === 'function') {
+      stopEnhance = enhanceShow(stage, { mode: mode });
+    }
+  } catch (e) {}
+
+  if (window.CinemaSfx) {
+    window.CinemaSfx.preload([
+      'c550-stroke-draw',
+      'ueg-transition',
+      'ueg-tick-soft',
+      'ueg-permit-lock',
+      'ueg-verify-granted',
+      'c550-confirm-lock',
+      'moss-v05-boot',
+      'moss-v05-override',
+      'moss-v05-ready'
+    ]);
+  }
+  var CANCELLED = Symbol('ag-550c-cancelled');
+  var show = createShow(stage, { mode: mode, speed: speed, cancelled: CANCELLED });
+  var ended = false;
+  var skipPill = document.getElementById('skip-pill');
+
+  function post(msg) {
+    try {
+      if (window.parent && window.parent !== window) window.parent.postMessage(msg, '*');
+    } catch (e) {}
+  }
+
+  function finish(wasSkipped) {
+    if (ended) return;
+    ended = true;
+    clearTimeout(watchdog);
+    if (skipPill) skipPill.style.display = 'none';
+    if (typeof stopEnhance === 'function') {
+      try { stopEnhance(); } catch (e) {}
+      stopEnhance = null;
+    }
+    if (wasSkipped) {
+      try { show.cancel(); } catch (e) {}
+      if (window.CinemaSfx) window.CinemaSfx.fadeOut(180);
+      post('ag-550c:skip');
+      return;
+    }
+    if (chain) {
+      // Fade stage to dark backdrop only; parent handles cross-fade into UEG iframe
+      host.classList.add('dsh550c-chain');
+      setTimeout(function () { post('ag-550c:chain-ready'); }, 220);
+      return;
+    }
+    if (mode === 'simple' && window.CinemaSfx) {
+      window.CinemaSfx.play('c550-confirm-lock', { gain: 0.68 });
+    }
+    // Single-pass smooth dissolve directly into the live workspace underneath (no double fade to black!)
+    post('ag-550c:fade-start');
+    var fadeMs = Math.max(240, Math.round(420 / speed));
+    setTimeout(function () { post('ag-550c:done'); }, fadeMs);
+  }
+
+  var watchdog = setTimeout(function () {
+    finish(false);
+  }, 45000);
+
+  if (skipPill) {
+    skipPill.addEventListener('click', function (e) {
+      e.stopPropagation();
+      finish(true);
+    });
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' || e.key === ' ' || e.code === 'Space') {
+      e.preventDefault();
+      finish(true);
+    }
+  });
+
+  host.addEventListener('click', function (e) {
+    if (e.target && e.target.id === 'skip-pill') return;
+    finish(true);
+  });
+
+  Promise.resolve()
+    .then(function () { return show.start(); })
+    .then(function () { finish(false); })
+    .catch(function (err) {
+      if (err === CANCELLED) return;
+      finish(false);
+    });
+})();
+</script>
+</body>
+</html>

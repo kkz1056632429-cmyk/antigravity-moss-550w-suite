@@ -1,0 +1,57 @@
+{
+  "id": "we2-light",
+  "label": "流浪地球2 · MOSS",
+  "mode": "light",
+  "seeds": {
+    "background": "#F7F7F8",
+    "foreground": "#0B0B0D",
+    "primary": "#D60012",
+    "primaryForeground": "#FFFFFF",
+    "codeForeground": "#C20010",
+    "sidebar": "#EFEFF2",
+    "sidebarStrong": "#E4E4E9",
+    "card": "#FFFFFF",
+    "cardStrong": "#FFFFFF",
+    "homeGlow": "#D6001218",
+    "border": "#0B0B0D18",
+    "borderStrong": "#0B0B0D36",
+    "cardBorder": "#0B0B0D14",
+    "cardBorderStrong": "#D6001244",
+    "link": "#0A6FB3",
+    "success": "#15803D",
+    "warning": "#B45309",
+    "error": "#C81020"
+  },
+  "syntax": {
+    "comment": "#64646E",
+    "punctuation": "#4B4B55",
+    "property": "#18181D",
+    "deleted": "#C81020",
+    "inserted": "#15803D",
+    "tag": "#C20010",
+    "constant": "#18181D",
+    "number": "#B80010",
+    "string": "#146C34",
+    "attrName": "#0A6FB3",
+    "builtin": "#09609A",
+    "operator": "#4B4B55",
+    "variable": "#141418",
+    "attrValue": "#146C34",
+    "keyword": "#C81020",
+    "function": "#0A6FB3",
+    "className": "#18181D",
+    "regex": "#A34700"
+  },
+  "wallpapers": {
+    "home": {
+      "src": "assets/we2-home-light.svg",
+      "rendering": "auto",
+      "opacity": 0.98
+    },
+    "chat": {
+      "src": "assets/we2-chat-light.svg",
+      "rendering": "auto",
+      "opacity": 0.92
+    }
+  }
+}

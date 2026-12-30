@@ -1,0 +1,3000 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="dark">
+<title>UEG 启动动画 · 第一幕（v2）</title>
+<style>
+  /* ── 舞台 ────────────────────────────────────────────────────────────────
+     莱茵金属式深色工业 HUD。第一幕两拍：
+       拍 A（0–900ms）   大徽记在正中径向展开（快，但不加速）
+       拍 B（900–1500ms）一条扫描线从左到右扫过，依次扫出徽记 → 竖线 →
+                         「UEG 联合政府」→「UNITED EARTH GOVERNMENT」
+     参考图只取白字与图形：mix-blend-mode:screen 让黑底消失，外层再裁掉左右白边
+     —— 结果就是"纯 logo + 字体，不要背景"。                              */
+  :root{
+    color-scheme:dark;
+    --bg:#050506; --ink:#eef3f8; --dim:#79848f;
+    --line:rgba(238,243,248,.16); --line-soft:rgba(238,243,248,.07);
+    --glow:rgba(238,243,248,.4);
+    --font:"Inter","Noto Sans SC","Segoe UI",system-ui,sans-serif;
+    --mono:"JetBrains Mono","Cascadia Mono",Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--bg);color:var(--ink);font-family:var(--font);overflow:hidden}
+  body{display:flex;align-items:center;justify-content:center}
+
+  .stage{position:fixed;inset:0;overflow:hidden;background:
+      radial-gradient(120% 90% at 50% 48%, #0c0f15 0%, var(--bg) 64%), var(--bg)}
+
+  /* 底子：网格 + 扫描线 + 暗角（压淡，别抢 logo） */
+  .grid{position:absolute;inset:0;pointer-events:none;opacity:.42;background-image:
+      linear-gradient(var(--line-soft) 1px,transparent 1px),
+      linear-gradient(90deg,var(--line-soft) 1px,transparent 1px);
+    background-size:80px 80px}
+  .scan{position:absolute;inset:0;pointer-events:none;opacity:.3;background:
+      repeating-linear-gradient(180deg,transparent 0 2px,rgba(0,0,0,.24) 2px 3px)}
+  .vignette{position:absolute;inset:0;pointer-events:none;background:
+      radial-gradient(120% 100% at 50% 50%,transparent 58%,rgba(0,0,0,.62) 100%)}
+
+  /* 框架与四角读数（精简） */
+  .frame{position:absolute;inset:26px;border:1px solid var(--line);opacity:.7}
+  .corner{position:absolute;width:24px;height:24px;border:2px solid var(--ink);opacity:0}
+  .corner.tl{top:26px;left:26px;border-right:0;border-bottom:0}
+  .corner.tr{top:26px;right:26px;border-left:0;border-bottom:0}
+  .corner.bl{bottom:26px;left:26px;border-right:0;border-top:0}
+  .corner.br{bottom:26px;right:26px;border-left:0;border-top:0}
+  .readout{position:absolute;font-family:var(--mono);font-size:10.5px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--dim);opacity:.85}
+  .readout.tl{left:54px;top:52px}
+  .readout.tr{right:54px;top:52px;text-align:right}
+  .readout.bl{left:54px;bottom:52px}
+  .readout.br{right:54px;bottom:52px;text-align:right}
+  .readout b{color:var(--ink);font-weight:600}
+
+  /* ── 拍 A：正中大徽记 ───────────────────────────────────────────────────
+     资源已经由 preview/make-assets.py 预处理成"纯白图形 + 透明背景"，
+     所以这里不需要 filter、也不需要 mix-blend-mode（那两者都会被
+     居中用的 transform 造出的层叠上下文困住）。                          */
+  .sealWrap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+    width:min(52vh,480px);height:min(52vh,480px)}
+  .seal{position:absolute;left:50%;top:50%;width:100%;height:auto;
+    transform:translate(-50%,-50%);
+    opacity:0;clip-path:circle(0% at 50% 50%)}
+
+  /* ── 拍 B：扫描揭出的锁定版式（资源已是纯白 + 透明）──────────────────── */
+  .lockWrap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+    width:min(74vw,1080px);opacity:0}
+  .lockCrop{display:block}
+  .lock{display:block;width:100%;clip-path:inset(0 100% 0 0)}
+  /* 扫描线本体：亮白核心 + 柔光，与揭幕边缘同步从左扫到右 */
+  .scanbar{position:absolute;top:-8%;bottom:-8%;width:2px;opacity:0;
+    background:linear-gradient(180deg,transparent,var(--ink),transparent);
+    box-shadow:0 0 18px var(--glow),0 0 44px rgba(238,243,248,.22)}
+
+  .sweep{position:absolute;top:-12%;bottom:-12%;width:36%;pointer-events:none;opacity:0;
+    background:linear-gradient(100deg,transparent,rgba(255,255,255,.14),transparent)}
+
+  /* ── 申请访问许可：无框光学发射闸门（三段式居中展开 + 光学解遮罩）────────── */
+  .gate{display:none !important;position:absolute;left:50%;top:calc(50% + 206px);transform:translateX(-50%);
+    display:flex;flex-direction:column;align-items:center;gap:11px;
+    opacity:0;pointer-events:none;z-index:12;
+    transition:opacity 180ms ease}
+  .gate::before{content:"";width:1px;height:20px;margin-bottom:2px;
+    background:linear-gradient(180deg,transparent,rgba(238,243,248,.46));
+    transform:scaleY(0);transform-origin:top center;opacity:0;
+    transition:transform 280ms cubic-bezier(.16,1,.3,1) 0ms,opacity 240ms ease 0ms}
+  .gate button{appearance:none;position:relative;display:inline-flex;align-items:center;justify-content:center;
+    min-width:252px;padding:15px 44px;cursor:pointer;border:0;background:transparent;
+    color:var(--ink);font-family:var(--mono);font-size:13.5px;font-weight:500;letter-spacing:.30em;
+    text-transform:uppercase;overflow:visible;
+    transition:color 220ms ease,transform 220ms cubic-bezier(.16,1,.3,1)}
+  .gate button::before,.gate button::after{content:"";position:absolute;left:-14px;right:-14px;height:1px;
+    pointer-events:none;transform:scaleX(0);transform-origin:center;opacity:0;
+    background:linear-gradient(90deg,transparent 0%,rgba(238,243,248,.16) 18%,rgba(238,243,248,.64) 50%,rgba(238,243,248,.16) 82%,transparent 100%);
+    transition:transform 460ms cubic-bezier(.16,1,.3,1) 70ms,opacity 340ms ease 70ms,box-shadow 260ms ease}
+  .gate button::before{top:0}
+  .gate button::after{bottom:0}
+  .gate .gateBg{position:absolute;inset:1px -6px;pointer-events:none;opacity:0;
+    background:radial-gradient(66% 120% at 50% 50%,rgba(238,243,248,.09),rgba(238,243,248,.015) 62%,transparent 100%);
+    transition:opacity 420ms ease 180ms}
+  .gate .gateLabel{position:relative;z-index:1;display:inline-flex;align-items:center;gap:12px;
+    opacity:0;clip-path:inset(0 50% 0 50%);filter:blur(3px);letter-spacing:.46em;
+    transition:clip-path 520ms cubic-bezier(.16,1,.3,1) 140ms,letter-spacing 540ms cubic-bezier(.16,1,.3,1) 140ms,
+      opacity 380ms ease 140ms,filter 460ms cubic-bezier(.16,1,.3,1) 140ms,text-shadow 240ms ease}
+  .gate .gateLabel::before{content:"";width:4px;height:4px;border-radius:50%;
+    background:rgba(238,243,248,.82);box-shadow:0 0 8px rgba(238,243,248,.55);
+    transition:transform 260ms ease,box-shadow 260ms ease}
+  .gate .gateSheen{position:absolute;inset:1px 0;overflow:hidden;pointer-events:none}
+  .gate .gateSheen::after{content:"";position:absolute;top:0;bottom:0;left:-44%;width:40%;opacity:0;
+    background:linear-gradient(104deg,transparent,rgba(255,255,255,.24) 50%,transparent)}
+  .gate em{font-family:var(--mono);font-size:10px;letter-spacing:.34em;color:var(--dim);
+    text-transform:uppercase;font-style:normal;opacity:0;transform:translateY(6px);
+    transition:opacity 420ms ease 300ms,transform 460ms cubic-bezier(.16,1,.3,1) 300ms,
+      letter-spacing 460ms cubic-bezier(.16,1,.3,1) 300ms}
+  .stage.gate-ready .gate{opacity:1;pointer-events:auto}
+  .stage.gate-ready .gate::before{transform:scaleY(1);opacity:1}
+  .stage.gate-ready .gate button::before,.stage.gate-ready .gate button::after{transform:scaleX(1);opacity:1}
+  .stage.gate-ready .gate .gateBg{opacity:.72}
+  .stage.gate-ready .gate .gateLabel{opacity:1;clip-path:inset(0 0% 0 0%);filter:blur(0);letter-spacing:.30em}
+  .stage.gate-ready .gate .gateSheen::after{animation:l-gate-sheen 740ms cubic-bezier(.22,1,.36,1) 460ms 1 both}
+  .stage.gate-ready .gate em{opacity:.78;transform:translateY(0);letter-spacing:.26em}
+  .stage.gate-ready .gate button:hover{color:#ffffff}
+  .stage.gate-ready .gate button:hover::before,.stage.gate-ready .gate button:hover::after{
+    transform:scaleX(1.1);transition-delay:0ms;transition-duration:280ms;
+    background:linear-gradient(90deg,transparent 0%,rgba(238,243,248,.30) 14%,rgba(255,255,255,.94) 50%,rgba(238,243,248,.30) 86%,transparent 100%);
+    box-shadow:0 0 12px rgba(238,243,248,.28)}
+  .stage.gate-ready .gate button:hover .gateBg{opacity:1;transition-delay:0ms;transition-duration:220ms;
+    background:radial-gradient(76% 130% at 50% 50%,rgba(238,243,248,.14),rgba(238,243,248,.025) 64%,transparent 100%)}
+  .stage.gate-ready .gate button:hover .gateLabel{letter-spacing:.35em;text-shadow:0 0 18px rgba(238,243,248,.46);
+    transition-delay:0ms;transition-duration:260ms}
+  .stage.gate-ready .gate button:hover .gateLabel::before{transform:scale(1.3);box-shadow:0 0 12px rgba(255,255,255,.92)}
+  .stage.gate-ready .gate button:active{transform:scale(.985)}
+  .gate button:focus-visible{outline:1px solid rgba(238,243,248,.82);outline-offset:6px}
+  @keyframes l-gate-sheen{0%{left:-44%;opacity:0}18%{opacity:1}82%{opacity:.85}100%{left:118%;opacity:0}}
+
+  /* ── 动态旋转地球（在 logo 与文字上方）─────────────────────────────────
+     点云地球：陆地数据由 preview/make-land.py 预先从徽记那颗地球烘出来，
+     页面只加载一个 js，不读画布像素 —— 所以 file:// 双击打开也能正常显示
+     （从画布读像素会污染画布，getImageData 会抛异常，那就是之前"洞是空的"）。 */
+  .globeLayer{position:absolute;left:50%;top:calc(50% - 250px);transform:translate(-50%,-50%);
+    width:min(30vh,280px);aspect-ratio:1;opacity:0;pointer-events:none;
+    filter:drop-shadow(0 0 26px rgba(238,243,248,.20))}
+  .globe{width:100%;height:100%;display:block}
+  /* 地球的显隐改由 JS 控制（代码汇聚落定后才显出来）——
+     那段时长现在取决于第 1 句配音有多长，不能用固定 CSS 定时。 */
+  @keyframes l-idle{
+    0%,100%{transform:translate(-50%,-50%) scale(1);filter:drop-shadow(0 0 0 rgba(238,243,248,0))}
+    50%{transform:translate(-50%,-50%) scale(1.006);filter:drop-shadow(0 0 14px rgba(238,243,248,.18))}
+  }
+
+  /* ── 时间轴（总 1700ms）────────────────────────────────────────────────
+     0–90      扫描落定 + 四角括号闪
+     90–500    大徽记径向展开
+     90–560    高光横扫
+     500–600   两次色散抖动
+     620–900   徽记上移淡出
+     900–1500  扫描线从左到右，依次扫出 徽记 → 竖线 → 中文 → 英文
+     1500–1700 回落定格                                                  */
+  .settleLine{position:absolute;left:0;right:0;height:2px;top:0;opacity:0;
+    background:linear-gradient(90deg,transparent,var(--ink),transparent);filter:blur(.5px)}
+
+  .stage.play .settleLine{animation:l-scanin 260ms cubic-bezier(.16,1,.3,1) both}
+  .stage.play .corner{animation:l-flash 150ms ease-out both}
+  .stage.play .corner.tr{animation-delay:40ms}
+  .stage.play .corner.bl{animation-delay:80ms}
+  .stage.play .corner.br{animation-delay:120ms}
+  .stage.play .seal{animation:l-seal 410ms cubic-bezier(.16,1,.3,1) 90ms both,
+                              l-sealout 280ms cubic-bezier(.4,0,.2,1) 620ms both}
+  .stage.play .sweep{animation:l-sweep 470ms cubic-bezier(.4,0,.2,1) 90ms both}
+  /* 注意：这里不能带 both —— 填充会在它的延迟期（0–500ms）就套用 from{opacity:0}，
+     把整个徽记藏起来。无填充时延迟期内保持自然状态，抖动只在 500ms 那两帧生效。 */
+  .stage.play .sealWrap.glitch{animation:l-gx 92ms steps(2,end) 500ms 2}
+  /* 1500–1850 快速渐缩小 → 1850 起待机循环 → 1980 起按钮淡出
+     （循环态的 transform 直接写成缩小后的 0.76，否则会跳回原尺寸）*/
+  .stage.play .lockWrap{animation:l-appear 1ms linear 900ms both,
+                                  l-shrink 350ms cubic-bezier(.2,.9,.2,1) 1500ms both,
+                                  l-idle 3.2s ease-in-out 1850ms infinite}
+  .stage.play .lock{animation:l-wipe 600ms cubic-bezier(.35,.05,.2,1) 900ms both}
+  .stage.play .scanbar{animation:l-bar 600ms cubic-bezier(.35,.05,.2,1) 900ms both}
+
+  @keyframes l-scanin{0%{top:0;opacity:0}40%{opacity:1}100%{top:100%;opacity:0}}
+  @keyframes l-flash{0%{opacity:0;transform:scale(.6)}60%{opacity:1}100%{opacity:.8;transform:scale(1)}}
+  /* 关键帧里不写 transform：基础 transform 承载"居中 + 放大 3.02"，
+     一旦写进关键帧就会被覆盖，徽记会缩回原始比例。 */
+  @keyframes l-seal{0%{opacity:0;clip-path:circle(0% at 50% 50%)}
+    60%{opacity:1}100%{opacity:1;clip-path:circle(52% at 50% 50%)}}
+  @keyframes l-sealout{to{opacity:0}}
+  @keyframes l-sweep{0%{left:-45%;opacity:0}25%{opacity:.9}100%{left:112%;opacity:0}}
+  @keyframes l-gx{0%{opacity:0;transform:translate(-50%,-50%) translate(0,0)}
+    40%{opacity:.6;transform:translate(-50%,-50%) translate(-3px,0)}
+    70%{opacity:.35;transform:translate(-50%,-50%) translate(2px,0)}
+    100%{opacity:0;transform:translate(-50%,-50%) translate(0,0)}}
+  @keyframes l-appear{to{opacity:1}}
+  @keyframes l-wipe{0%{clip-path:inset(0 100% 0 0)}100%{clip-path:inset(0 0 0 0)}}
+  @keyframes l-bar{0%{left:0%;opacity:0}6%{opacity:1}94%{opacity:1}100%{left:100%;opacity:0}}
+  @keyframes l-shrink{0%{transform:translate(-50%,-50%) scale(1)}
+    100%{transform:translate(-50%,-50%) scale(.76)}}
+  @keyframes l-idle{
+    0%,100%{transform:translate(-50%,-50%) scale(.76);filter:drop-shadow(0 0 0 rgba(238,243,248,0))}
+    50%{transform:translate(-50%,-50%) scale(.7655);filter:drop-shadow(0 0 16px rgba(238,243,248,.2))}}
+  @keyframes l-settle{0%{transform:translate(-50%,-50%) scale(1.014)}
+    100%{transform:translate(-50%,-50%) scale(1)}}
+
+  
+
+  /* ═══ 第二幕：550C 核验 ═══════════════════════════════════════════════
+     拍序：极快淡出 → 550C 正在核验身份 → 右侧拼装身份许可卡 →
+           右侧地球 + UEG + 正在检查登录环境(进度条) → 淡出 → logo 重回中央 → 淡出。
+     卡片的姓名与照片走 ?name= / ?photo=，方便 DIY。                        */
+  .act2{position:absolute;inset:0;display:none;z-index:5}
+  .act2.on{display:block}
+  .act2 > *{position:absolute}
+
+  /* 整体淡入淡出由 .veil 承担，方便"极快淡出"只改一个时长 */
+  .veil{position:absolute;inset:0;background:var(--bg);opacity:0;pointer-events:none;z-index:9}
+
+  /* 场景一：550C 正在核验身份（左半） */
+  .verify{left:6.5vw;top:50%;transform:translateY(-50%);width:34vw;min-width:340px;opacity:0}
+  /* 父层也要出现，否则 li 动画再漂亮也看不到（之前就是漏了这一条） */
+  .stage.play .verify{animation:l-line 420ms ease-out .2s both}
+  .verify h2{font-family:var(--mono);font-size:clamp(18px,1.5vw,26px);font-weight:600;
+    letter-spacing:.14em;color:var(--ink);margin-bottom:6px}
+  .verify .sub{font-family:var(--mono);font-size:11px;letter-spacing:.26em;color:var(--dim);
+    text-transform:uppercase;margin-bottom:22px}
+  .verify .rule{height:1px;background:var(--line);margin:0 0 18px}
+  .verify ol{list-style:none;font-family:var(--mono);font-size:12.5px;letter-spacing:.08em}
+  .verify li{display:flex;gap:12px;padding:7px 0;color:var(--dim);opacity:0}
+  .verify li b{color:var(--ink);font-weight:500;flex:1}
+  .verify li i{font-style:normal;color:var(--ink);opacity:.5}
+  .stage.play .verify li{animation:l-line 320ms ease-out both}
+  .verify li:nth-child(1){animation-delay:.15s}
+  .verify li:nth-child(2){animation-delay:.55s}
+  .verify li:nth-child(3){animation-delay:1.0s}
+  .verify li:nth-child(4){animation-delay:1.5s}
+  .verify li:nth-child(5){animation-delay:2.1s}
+  @keyframes l-line{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+
+  /* 场景一右侧：身份许可卡（靠中间） */
+  .idPos{right:25vw;top:50%;transform:translateY(-50%);width:clamp(280px,21vw,360px)}
+  .idcard{border:1px solid var(--line);background:linear-gradient(160deg,rgba(238,243,248,.055),rgba(238,243,248,.015));
+    padding:18px 18px 16px;position:relative;overflow:hidden;opacity:0}
+  /* 卡片按部位逐个"装"上去：外框 → 照片 → 姓名 → 数据 → 条码 */
+  .stage.play .idcard{animation:l-card 420ms cubic-bezier(.16,1,.3,1) .5s both}
+  @keyframes l-card{from{opacity:0;clip-path:inset(0 100% 0 0)}to{opacity:1;clip-path:inset(0 0 0 0)}}
+  .idcard::after{content:"";position:absolute;inset:0;
+    background:linear-gradient(100deg,transparent 40%,rgba(255,255,255,.09) 50%,transparent 60%);
+    transform:translateX(-120%);animation:l-cardsweep 1.1s ease-out .9s 1}
+  @keyframes l-cardsweep{to{transform:translateX(120%)}}
+  .idHead{display:flex;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--line);
+    font-family:var(--mono);font-size:10px;letter-spacing:.22em;color:var(--dim);text-transform:uppercase}
+  .idHead b{color:var(--ink);font-weight:600}
+  .idBody{display:flex;gap:14px;padding:14px 0}
+  .idPhoto{width:74px;height:92px;flex:0 0 auto;border:1px solid var(--line);
+    background:rgba(238,243,248,.05) center/cover no-repeat;position:relative;opacity:0}
+  .stage.play .idPhoto{animation:l-line 300ms ease-out .95s both}
+  .idPhoto span{position:absolute;bottom:-16px;left:0;right:0;text-align:center;
+    font-family:var(--mono);font-size:8.5px;letter-spacing:.2em;color:var(--dim)}
+  .idMeta{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:9px}
+  .idMeta .name{font-size:19px;font-weight:600;letter-spacing:.04em;opacity:0}
+  .stage.play .idMeta .name{animation:l-line 300ms ease-out 1.15s both}
+  .idMeta .en{font-family:var(--mono);font-size:10px;letter-spacing:.2em;color:var(--dim);opacity:0}
+  .stage.play .idMeta .en{animation:l-line 300ms ease-out 1.3s both}
+  .idRow{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;
+    letter-spacing:.12em;color:var(--dim);opacity:0}
+  .idRow b{color:var(--ink);font-weight:500}
+  .stage.play .idRow{animation:l-line 300ms ease-out both}
+  .stage.play .idRow:nth-of-type(1){animation-delay:1.45s}
+  .stage.play .idRow:nth-of-type(2){animation-delay:1.6s}
+  .idFoot{display:flex;align-items:flex-end;justify-content:space-between;
+    border-top:1px solid var(--line);padding-top:12px;opacity:0}
+  .stage.play .idFoot{animation:l-line 320ms ease-out 1.8s both}
+  .idBars{display:flex;gap:2px;height:26px;align-items:flex-end}
+  .idBars i{display:block;width:2px;background:var(--ink);opacity:.75}
+  .idFoot em{font-family:var(--mono);font-style:normal;font-size:9.5px;letter-spacing:.2em;color:var(--dim)}
+
+  /* 场景二：右侧地球 + UEG + 检查登录环境 + 进度条 */
+  .globePos{right:7vw;top:50%;transform:translateY(-50%);width:clamp(170px,13vw,220px);
+    text-align:center;opacity:0}
+  .stage.play .globePos{animation:l-line 420ms ease-out .35s both}
+  .globePos .ball{width:100%;aspect-ratio:1;position:relative}
+  .globePos .word{font-size:clamp(30px,2.6vw,44px);font-weight:800;letter-spacing:.14em;
+    margin-top:14px;color:var(--ink)}
+  .globePos .env{font-family:var(--mono);font-size:10.5px;letter-spacing:.2em;color:var(--dim);
+    margin-top:10px;text-transform:uppercase}
+  .bar{height:3px;background:rgba(238,243,248,.14);margin-top:9px;position:relative;overflow:hidden}
+  .bar i{position:absolute;inset:0 100% 0 0;background:var(--ink);box-shadow:0 0 12px var(--glow)}
+  .globePos .pct{font-family:var(--mono);font-size:10px;letter-spacing:.16em;color:var(--dim);margin-top:7px}
+
+  /* 场景三：核验通过后 logo 重回中央 */
+  .finale{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+    width:min(74vw,1080px);opacity:0}
+  .finale img{width:100%;display:block}
+
+  
+
+  /* ═══ 第二幕 v2：布局重做（覆盖上面的初版规则）══════════════════════════
+     左上：550C 大字 + 正在核验身份；其下：服务器员工数据读取/比对面板（逐行滚出）
+     右侧：放大的身份许可卡（全息扫描 + 流光 + 照片位扫描 + 核验通过盖章）
+     卡片下方：旋转地球 + UEG + 正在检查登录环境(进度条)                      */
+  .act2 .layout2{position:absolute;inset:0;display:grid;grid-template-columns:minmax(360px,44%) 1fr;
+    align-items:center;gap:0 3vw;padding:0 4.5vw}
+  .colL{min-width:0}
+  .colR{display:flex;flex-direction:column;align-items:flex-end;gap:22px;min-width:0}
+
+  .brand550{font-size:clamp(44px,5vw,88px);font-weight:800;letter-spacing:.01em;line-height:.92;
+    opacity:0;transform:translateY(10px)}
+  .stage.play .brand550{animation:l-line 520ms cubic-bezier(.16,1,.3,1) .25s both}
+  .brand550 small{display:block;font-family:var(--mono);font-size:clamp(11px,.95vw,13px);font-weight:400;
+    letter-spacing:.3em;color:var(--dim);margin-top:14px;text-transform:uppercase}
+
+  /* 服务器数据读取 / 比对面板 */
+  .readPanel{margin-top:30px;border:1px solid var(--line);background:rgba(238,243,248,.025);
+    position:relative;overflow:hidden;opacity:0}
+  .stage.play .readPanel{animation:l-line 460ms ease-out .6s both}
+  .readPanel .head{display:flex;justify-content:space-between;gap:10px;padding:10px 14px;
+    border-bottom:1px solid var(--line);font-family:var(--mono);font-size:10.5px;
+    letter-spacing:.2em;color:var(--dim);text-transform:uppercase}
+  .readPanel .head b{color:var(--ink);font-weight:600}
+  .rows{height:210px;overflow:hidden;font-family:var(--mono);font-size:11.5px;padding:8px 14px 0}
+  .rows div{display:flex;gap:10px;padding:3px 0;color:var(--dim);animation:l-row .2s ease-out both}
+  .rows div b{color:var(--ink);font-weight:500;flex:0 0 92px}
+  .rows div i{font-style:normal;flex:0 0 62px;opacity:.7}
+  .rows div s{text-decoration:none;margin-left:auto;color:var(--ink);opacity:.75}
+  .rows div.hit b,.rows div.hit s{color:#fff}
+  @keyframes l-row{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
+  .cmp{padding:10px 14px;border-top:1px solid var(--line);display:flex;align-items:center;gap:12px;
+    font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;color:var(--dim);text-transform:uppercase}
+  .cmp .bar{flex:1;margin:0}
+  .cmp em{font-style:normal;color:var(--ink);min-width:42px;text-align:right}
+
+  /* 放大的身份许可卡 + 动态效果 */
+  .idcard2{width:clamp(430px,35vw,580px);border:1px solid var(--line);position:relative;overflow:hidden;
+    background:linear-gradient(155deg,rgba(238,243,248,.08),rgba(238,243,248,.018));padding:22px 22px 18px;
+    opacity:0;clip-path:inset(0 100% 0 0)}
+  .stage.play .idcard2{animation:l-card 560ms cubic-bezier(.16,1,.3,1) .8s both}
+  /* 流光：循环扫过整张卡 */
+  .idcard2::before{content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(102deg,transparent 42%,rgba(255,255,255,.10) 50%,transparent 58%);
+    transform:translateX(-130%);animation:l-shine 4.6s ease-in-out 1.8s infinite}
+  @keyframes l-shine{0%{transform:translateX(-130%)}55%,100%{transform:translateX(130%)}}
+  /* 全息扫描线：细亮线自上而下循环 */
+  .idcard2 .scan{position:absolute;left:0;right:0;height:1px;top:0;pointer-events:none;
+    background:linear-gradient(90deg,transparent,rgba(238,243,248,.55),transparent);
+    animation:l-cardscan 3.4s linear 1.6s infinite}
+  @keyframes l-cardscan{0%{top:0;opacity:0}8%{opacity:1}92%{opacity:1}100%{top:100%;opacity:0}}
+  .idHead2{display:flex;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid var(--line);
+    font-family:var(--mono);font-size:10.5px;letter-spacing:.22em;color:var(--dim);text-transform:uppercase}
+  .idHead2 b{color:var(--ink);font-weight:700;letter-spacing:.28em}
+  .idHead2 span:last-child{margin-left:auto}
+  .idBody2{display:flex;gap:20px;padding:18px 0 16px}
+  .idPhoto2{width:118px;height:146px;flex:0 0 auto;border:1px solid var(--line);position:relative;overflow:hidden;
+    background:rgba(238,243,248,.05) center/cover no-repeat;opacity:0}
+  .stage.play .idPhoto2{animation:l-line 380ms ease-out 1.25s both}
+  /* 照片位自身也在被扫描 */
+  .idPhoto2::after{content:"";position:absolute;left:0;right:0;height:26px;top:-26px;
+    background:linear-gradient(180deg,transparent,rgba(238,243,248,.20),transparent);
+    animation:l-photocan 2.6s ease-in-out 1.6s infinite}
+  @keyframes l-photocan{0%{top:-26px}70%,100%{top:100%}}
+  .idPhoto2 span{position:absolute;inset:auto 0 8px;text-align:center;font-family:var(--mono);
+    font-size:9px;letter-spacing:.24em;color:var(--dim)}
+  .idPhoto2.has-photo{background-color:#ffffff;background-position:center;background-size:cover}
+  .idPhoto2.has-photo span{display:none}
+  .idPhoto2.has-photo::after{background:linear-gradient(180deg,transparent,rgba(56,189,248,.34),transparent)}
+  .idMeta2{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
+  .idMeta2 .name{font-size:clamp(24px,2.1vw,34px);font-weight:700;letter-spacing:.03em;opacity:0}
+  .stage.play .idMeta2 .name{animation:l-line 380ms ease-out 1.4s both}
+  .idMeta2 .en{font-family:var(--mono);font-size:10.5px;letter-spacing:.24em;color:var(--dim);opacity:0}
+  .stage.play .idMeta2 .en{animation:l-line 380ms ease-out 1.55s both}
+  .idRow2{display:flex;justify-content:space-between;gap:12px;font-family:var(--mono);font-size:11px;
+    letter-spacing:.12em;color:var(--dim);opacity:0}
+  .idRow2 b{color:var(--ink);font-weight:500}
+  .stage.play .idRow2{animation:l-line 380ms ease-out both}
+  .stage.play .idRow2:nth-of-type(1){animation-delay:1.7s}
+  .stage.play .idRow2:nth-of-type(2){animation-delay:1.85s}
+  .idFoot2{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;
+    border-top:1px solid var(--line);padding-top:14px;opacity:0}
+  .stage.play .idFoot2{animation:l-line 400ms ease-out 2.05s both}
+  .idBars2{display:flex;gap:2px;height:34px;align-items:flex-end}
+  /* 条纹要"活"：底部对齐做 scaleY 呼吸，每根错开相位（延迟在 JS 里给） */
+  .idBars2 i{display:block;width:2.5px;background:var(--ink);opacity:.8;
+    transform-origin:bottom}
+  @keyframes l-bars{0%{transform:scaleY(.55)}100%{transform:scaleY(1)}}
+  .idFoot2 em{font-family:var(--mono);font-style:normal;font-size:9.5px;letter-spacing:.2em;color:var(--dim)}
+/* 结尾结论：反显状态条（终端里的反白状态行）—— 不是旋转的实体印章。
+   整卡宽、实底、深浅翻转，从左往右"擦"出来；文字先进乱码再逐字定格。
+   另配一条整卡读取光带（mix-blend-mode:screen，扫过之处自然提亮）。 */
+.stamp{position:absolute;left:0;right:0;bottom:44px;display:flex;align-items:center;
+    padding:8px 18px;background:var(--ink);color:var(--bg);
+    font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.2em;
+    opacity:0;clip-path:inset(0 0 0 100%)}
+.stamp.on{opacity:1;animation:l-stampwipe 300ms cubic-bezier(.25,.9,.2,1) forwards}
+@keyframes l-stampwipe{from{clip-path:inset(0 0 0 100%)}to{clip-path:inset(0 0 0 0)}}
+.stamp::before{content:"▸";margin-right:.6em;opacity:.7}
+.stampText{display:inline-flex;gap:.1em}
+.stampText span{display:inline-block;min-width:.94em;text-align:center}
+.stampTag{margin-left:auto;font-size:9.5px;font-weight:600;letter-spacing:.18em;opacity:.72;white-space:nowrap}
+.readbar{position:absolute;left:-10%;right:-10%;height:56px;top:-70px;pointer-events:none;z-index:6;
+    opacity:0;mix-blend-mode:screen;
+    background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--ink) 24%,transparent),transparent)}
+.readbar.on{animation:l-readbar 700ms cubic-bezier(.35,0,.25,1) both}
+@keyframes l-readbar{0%{top:-70px;opacity:0}10%{opacity:1}86%{opacity:1}100%{top:101%;opacity:0}}
+
+  /* 右下：地球 + UEG + 正在检查登录环境 */
+  /* 地球这一列：父层必须始终可见 —— 地球是从第一幕"飞"过来的，
+     如果给父层加淡入动画，飞行中的地球会被一起压成透明（CSS 动画还压得过高内联样式）。 */
+  .globePos2{display:flex;flex-direction:column;align-items:center;gap:0;
+    width:clamp(150px,12vw,200px);opacity:1}
+  .stage.play .globePos2 > *:not(.ball){animation:l-line 460ms ease-out .75s both}
+  .globePos2 .ball{width:100%;aspect-ratio:1;position:relative}
+  .globePos2 .word{font-size:clamp(26px,2.2vw,38px);font-weight:800;letter-spacing:.16em;margin-top:12px}
+  .globePos2 .env{font-family:var(--mono);font-size:10px;letter-spacing:.18em;color:var(--dim);
+    margin-top:8px;text-transform:uppercase;white-space:nowrap}
+  .globePos2 .pct{font-family:var(--mono);font-size:10px;letter-spacing:.16em;color:var(--dim);margin-top:6px}
+
+  
+
+  /* ═══ 第二幕 v3：左 1/4 终端 · 中 1/2 员工卡 · 右 1/4 地球 ═══════════════
+     终端参考皮肤里对话框那个 550C：点阵字形 + 流式输出的代码加载动画。
+     注意类名别再跟已有的撞（.bar/.grid 都撞过一次，这次用 .titleBar）。      */
+  .act2 .layout2{grid-template-columns:24% 1fr 21%;gap:0 2.2vw;padding:0 3vw}
+  .colL{min-width:0;display:flex;flex-direction:column;justify-content:center;height:100%}
+  .term{width:100%;height:min(66vh,560px);border:1px solid rgba(238,243,248,.26);
+    background:linear-gradient(180deg,rgba(238,243,248,.05),rgba(8,10,14,.72));
+    display:flex;flex-direction:column;overflow:hidden;opacity:0;
+    box-shadow:0 0 44px rgba(0,0,0,.55),inset 0 0 0 1px rgba(255,255,255,.02)}
+  .stage.play .term{animation:l-line 460ms ease-out .35s both}
+  .term .titleBar{display:flex;align-items:center;gap:7px;padding:8px 11px;
+    border-bottom:1px solid rgba(238,243,248,.16);background:rgba(238,243,248,.055)}
+  .term .titleBar u{display:block;width:7px;height:7px;border-radius:50%;background:rgba(238,243,248,.32)}
+  .term .titleBar u:first-child{background:#e60012;box-shadow:0 0 6px rgba(230,0,18,.72)}
+  .term .titleBar span{margin-left:6px;font-family:var(--mono);font-size:9.5px;letter-spacing:.22em;
+    color:rgba(238,243,248,.62)}
+
+  /* 点阵 550W：4x5 / 5x5 方块矩阵（0 采用 MOSS 光学正红） */
+  .pixel550{display:flex;gap:7px;padding:14px 14px 12px;border-bottom:1px solid rgba(238,243,248,.1)}
+  .pixel550 .glyph{display:grid;grid-template-columns:repeat(4,7px);grid-auto-rows:7px;gap:2px}
+  .pixel550 .glyph.glyph-w{grid-template-columns:repeat(5,7px)}
+  .pixel550 .glyph i{background:transparent;display:block}
+  .pixel550 .glyph i.on{background:#f4f4f6;box-shadow:0 0 7px rgba(244,244,246,.38)}
+  .pixel550 .glyph.glyph-red i.on{background:#e60012;box-shadow:0 0 9px rgba(230,0,18,.68)}
+  .pixel550 .glyph i.on.ghost{background:rgba(238,243,248,.22);box-shadow:none}
+
+  /* 流式输出区 */
+  .termBody{flex:1;min-height:0;overflow:hidden;font-family:var(--mono);font-size:10.5px;
+    line-height:1.66;padding:8px 12px 0;white-space:pre}
+  .termBody div{animation:l-row .16s ease-out both}
+  .termBody div b{color:#fff;font-weight:500}
+  .termBody div i{font-style:normal;color:rgba(238,243,248,.42)}
+  .termBody div u{text-decoration:none;color:rgba(238,243,248,.88)}
+  .termBody .cursorLine{display:flex;align-items:center;gap:6px;color:rgba(238,243,248,.6)}
+  .cursor{display:inline-block;width:7px;height:12px;background:#eef3f8;animation:l-blink 1s steps(2,end) infinite}
+  @keyframes l-blink{0%,50%{opacity:1}50.01%,100%{opacity:0}}
+
+  /* 终端底部：比对进度 */
+  .term .cmp{border-top:1px solid rgba(238,243,248,.16);padding:9px 12px;display:flex;align-items:center;
+    gap:10px;font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;color:rgba(238,243,248,.6);
+    text-transform:uppercase}
+  .term .cmp .cmpBar{flex:1;height:3px;background:rgba(238,243,248,.14);position:relative;overflow:hidden}
+  .term .cmp .cmpBar i{position:absolute;inset:0 100% 0 0;background:var(--ink)}
+
+  /* 中间 1/2：员工卡放大铺满 */
+  .colR{align-items:stretch}
+  .colG{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%}
+
+  /* ── 三列等高 + 卡片内部铺开（上一版卡片内容挤在左上角、右半边是空的）── */
+  .term{height:min(62vh,520px)}
+  .idcard2{width:100%;max-width:none;height:min(62vh,520px);
+    display:flex;flex-direction:column}
+  .idBody2{flex:1;min-height:0;display:grid;grid-template-columns:132px 1fr 104px;gap:20px;
+    padding:18px 0 16px;align-items:start}
+  .idPhoto2{width:132px;height:164px}
+  .idMain{display:flex;flex-direction:column;gap:12px;min-width:0}
+  .idMain .name{font-size:clamp(26px,2.3vw,38px);font-weight:700;letter-spacing:.03em;opacity:0}
+  .stage.play .idMain .name{animation:l-line 380ms ease-out 1.4s both}
+  .idMain .en{font-family:var(--mono);font-size:10.5px;letter-spacing:.22em;
+    color:rgba(238,243,248,.6);opacity:0}
+  .stage.play .idMain .en{animation:l-line 380ms ease-out 1.55s both}
+  .fields{display:grid;grid-template-columns:1fr 1fr;gap:9px 22px;margin-top:4px}
+  .fields div{display:flex;flex-direction:column;gap:3px;opacity:0}
+  .stage.play .fields div{animation:l-line 340ms ease-out both}
+  .stage.play .fields div:nth-child(1){animation-delay:1.7s}
+  .stage.play .fields div:nth-child(2){animation-delay:1.76s}
+  .stage.play .fields div:nth-child(3){animation-delay:1.82s}
+  .stage.play .fields div:nth-child(4){animation-delay:1.88s}
+  .stage.play .fields div:nth-child(5){animation-delay:1.94s}
+  .stage.play .fields div:nth-child(6){animation-delay:2s}
+  .stage.play .fields div:nth-child(7){animation-delay:2.06s}
+  .fields span{font-family:var(--mono);font-size:9.5px;letter-spacing:.2em;
+    color:rgba(238,243,248,.45);text-transform:uppercase}
+  .fields b{font-size:12.5px;font-weight:500;color:var(--ink);letter-spacing:.02em}
+  /* 二维码：用 CSS grid 画点阵，图案由证件编号决定（同一张卡永远一样） */
+  .qr{display:grid;gap:1px;padding:0;border:1px solid rgba(238,243,248,.24);
+    background:rgba(8,10,14,.5);opacity:0;justify-self:end;
+    /* 21×21 必须正好铺满 146 的框（box-sizing 后内容 144）：
+       原来写死 4px 格子 + 2px 间距 = 124px，右边和下边各空 20px，看着像没填满。 */
+    width:146px;height:146px;box-sizing:border-box;
+    grid-template-columns:repeat(21,1fr);grid-template-rows:repeat(21,1fr)}
+  .stage.play .qr{animation:l-line 380ms ease-out 1.9s both}
+  .qr i{width:100%;height:100%;display:block;background:transparent}
+  .qr i.on{background:#eef3f8}
+  /* 画布内部分辨率仍是 146（静区按它算），显示尺寸跟随内容框（146 − 2px 边框 = 144），
+     否则会盖住边框、右侧溢出 1px。 */
+  .qrCanvas{display:block;width:100%;height:100%}
+  .idcard2 .idHead2{padding-bottom:12px}
+
+
+  .readPanel{border-color:rgba(238,243,248,.22);background:rgba(238,243,248,.045)}
+  .readPanel .head{color:rgba(238,243,248,.62)}
+  .rows div{color:rgba(238,243,248,.5)}
+  .rows div i{opacity:1;color:rgba(238,243,248,.62)}
+  .rows div s{opacity:1;color:rgba(238,243,248,.85)}
+  .cmp{color:rgba(238,243,248,.62)}
+  .idcard2{border-color:rgba(238,243,248,.26);
+    background:linear-gradient(155deg,rgba(238,243,248,.12),rgba(238,243,248,.035))}
+  .idHead2{color:rgba(238,243,248,.62)}
+  .idMeta2 .en{color:rgba(238,243,248,.6)}
+  .idRow2{color:rgba(238,243,248,.6)}
+  .idPhoto2 span{color:rgba(238,243,248,.6)}
+  .idFoot2 em{color:rgba(238,243,248,.6)}
+  .globePos2 .env,.globePos2 .pct{color:rgba(238,243,248,.66)}
+  .brand550 small{color:rgba(238,243,248,.6)}
+
+  /* ── 开头那一次点击 ───────────────────────────────────────────────────
+     浏览器不允许无交互自动播放音频，所以整段起始要有一次用户手势；
+     点完之后所有拍都跟着音频走（语音没播完不推进）。                        */
+  .begin{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;gap:12px;background:rgba(4,5,8,.72);backdrop-filter:blur(2px);
+    transition:opacity 420ms ease}
+  .begin.gone{opacity:0;pointer-events:none}
+  .begin button{appearance:none;font-family:var(--mono);font-size:14px;letter-spacing:.3em;
+    text-transform:uppercase;color:var(--ink);background:rgba(238,243,248,.05);
+    border:1px solid var(--line);padding:16px 34px;cursor:pointer;transition:border-color 160ms ease,box-shadow 220ms ease}
+  .begin button:hover{border-color:var(--ink);box-shadow:0 0 26px var(--glow)}
+  .begin em{font-family:var(--mono);font-size:10.5px;letter-spacing:.28em;color:var(--dim);font-style:normal}
+
+  /* 预览控制条：只在 ?debug=1 时出现，正片里不该有这条 */
+  .panel{display:none;position:fixed;left:50%;bottom:20px;transform:translateX(-50%);gap:14px;
+    align-items:center;padding:10px 16px;border:1px solid var(--line);background:rgba(9,11,15,.9);
+    font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);z-index:40}
+  body.debug .panel{display:flex}
+
+  /* 代码汇聚层：全屏、压在 veil(z9) 之上，所以 logo 淡出时它已经能出现 */
+  .burst{position:fixed;inset:0;width:100vw;height:100vh;display:none;
+    pointer-events:none;z-index:30}
+  .burst.on{display:block}
+  .panel button{font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line);
+    padding:7px 12px;cursor:pointer;letter-spacing:.1em}
+  .panel button:hover{border-color:var(--ink);box-shadow:0 0 12px var(--glow)}
+  .panel input[type=range]{width:320px;accent-color:var(--ink)}
+  .panel em{color:var(--ink);font-style:normal}
+  /* 窄窗口（没全屏）时三列会把身份卡挤扁：收掉一列、把宽度让给卡片。
+     这是截图里那种"卡片有点拥挤"的直接原因。 */
+  @media (max-width: 1500px) {
+    .layout2 { grid-template-columns: minmax(230px, 26%) minmax(0, 1fr); }
+  }
+  @media (max-width: 1080px) {
+    .layout2 { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  /* ═══ 无障碍：系统开了「减少动画」时的收尾态（issue #11）═════════════════
+     旧写法是 `animation:none !important` 加一张类名名单。名单永远追不上新加的
+     元素 —— 第二幕 v3 的 .term / .idMain / .fields / .qr / .gate 全漏了，
+     而这些元素基础态是 opacity:0、靠动画升到 1：动画一关就永久透明，
+     整页信息凭空消失。
+
+     现在改成"把动画时间压到 1ms 走完"：终态由 keyframes 自己给（它们都是 both），
+     不再依赖任何名单。下面那张名单只是保险，漏掉的新元素也能靠这一条走完。 */
+  @media (prefers-reduced-motion: reduce){
+    .stage.play, .stage.play *{
+      animation-duration: 1ms !important;
+      animation-delay: 0ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 1ms !important;
+      transition-delay: 0ms !important;
+    }
+    .verify li,.idcard,.idPhoto,.idMeta .name,.idMeta .en,.idRow,.idFoot,.globePos,
+    .brand550,.readPanel,.idcard2,.idPhoto2,.idMeta2 .name,.idMeta2 .en,.idRow2,.idFoot2,.globePos2,
+    .term,.idMain .name,.idMain .en,.fields div,.qr,.gate,.stamp,
+    .globePos .word,.globePos .env,.globePos .pct,
+    .globePos2 .word,.globePos2 .env,.globePos2 .pct{
+      opacity:1 !important;
+    }
+    .gate{pointer-events:auto !important}
+    .gate::before{transform:scaleY(1) !important;opacity:1 !important}
+    .gate button::before,.gate button::after{transform:scaleX(1) !important;opacity:1 !important}
+    .gate .gateBg{opacity:.72 !important}
+    .gate .gateLabel{opacity:1 !important;clip-path:none !important;filter:none !important;letter-spacing:.30em !important}
+    .gate em{opacity:.78 !important;transform:none !important;letter-spacing:.26em !important}
+    .idcard,.idcard2,.lock,.stamp{clip-path:none !important}
+    /* 徽记在第一幕是"擦出 → 淡出"，终态是退场。
+       旧规则写 transform:none，把居中用的 translate(-50%,-50%) 一起抹了，
+       徽记会偏到右下角 —— 这条不需要，删掉。 */
+    .seal{opacity:0 !important}
+    .corner{opacity:.8 !important}
+  }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="grid"></div>
+  <div class="scan"></div>
+  <div class="vignette"></div>
+  <div class="frame"></div>
+  <div class="corner tl"></div><div class="corner tr"></div>
+  <div class="corner bl"></div><div class="corner br"></div>
+
+  <div class="readout tl">UEG // 联合政府<br><b>550W · MOSS TERMINAL</b></div>
+  <div class="readout tr">SYS <b>READY</b><br><span id="clock">--:--:--</span></div>
+  <div class="readout bl">FOR ALL MANKIND</div>
+  <div class="readout br">SYS <b>550W</b> · MOSS</div>
+
+  <div class="settleLine"></div>
+
+  <!-- 拍 A：正中大徽记（纯白图形 + 透明背景，已离线处理好） -->
+  <div class="sealWrap glitch" id="sealWrap">
+    <img class="seal" alt="UEG emblem" src="assets/ueg-seal-white.png">
+  </div>
+
+  <!-- 旋转地球：独立一层，浮在 logo 与文字【上方】 -->
+  <div class="globeLayer" id="globeLayer">
+    <canvas class="globe" id="globe" width="300" height="300" aria-hidden="true"></canvas>
+  </div>
+
+  <!-- 拍 B：扫描揭出的锁定版式（徽记 + 竖线 + UEG 联合政府 + 英文行） -->
+  <div class="lockWrap" id="lockWrap">
+    <span class="lockCrop">
+      <img class="lock" alt="UEG 联合政府" src="assets/ueg-lockup-white.png">
+    </span>
+    <div class="scanbar" id="scanbar"></div>
+    <div class="sweep"></div>
+  </div>
+
+  <!-- 交互入口：logo 缩小并进入待机循环之后淡出。
+       之后接 MiMo TTS 生成的配音：音频播完之前按钮保持等待态。 -->
+  <div class="gate" id="gate">
+    <button id="gateButton" type="button"><span class="gateBg" aria-hidden="true"></span><span class="gateSheen" aria-hidden="true"></span><span class="gateLabel">申请访问许可</span></button>
+    <em>REQUEST ACCESS PERMISSION</em>
+  </div>
+  <!-- 配音槽：?voice=<url> 传入 MiMo TTS 生成的音频；没有就用浏览器 TTS 顶上 -->
+  <audio id="voice" preload="auto"></audio>
+  <!-- Blender 渲染透明通道流浪地球（VP9 Alpha）：终幕收尾自左向右推出并带动字幕与屏幕破碎揭幕（留在视口内极小不可见，确保 Chromium 实时硬件解码纹理供 canvas drawImage 读取） -->
+  <video id="wanderingEarthVid" src="assets/wandering-earth.webm" muted loop playsinline preload="auto" style="position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.001;pointer-events:none;z-index:-1" aria-hidden="true"></video>
+</div>
+
+<!-- 代码汇聚成地球：全屏一层，压在遮罩之上 -->
+<canvas class="burst" id="burst" aria-hidden="true"></canvas>
+
+<!-- ═══ 第二幕：550C 核验身份 ═══════════════════════════════════════════
+     左：550C 正在核验身份 + 逐条状态；右靠中间：身份许可卡（姓名/照片可 DIY）；
+     最右：旋转地球 + UEG + 正在检查登录环境(进度条)；收尾：logo 重回中央。 -->
+<section class="act2 stage play" id="act2">
+  <div class="veil" id="veil"></div>
+
+  <div class="layout2">
+    <!-- 左 1/4：550W MOSS 终端（点阵字形 + 流式输出） -->
+    <div class="colL">
+      <div class="term">
+        <div class="titleBar"><u></u><u></u><u></u><span>550W · MOSS TERMINAL</span></div>
+        <div class="pixel550" id="pixel550"></div>
+        <div class="termBody" id="termBody"></div>
+        <div class="cmp">
+          <span>比对进度</span>
+          <div class="cmpBar"><i id="cmpBar"></i></div>
+          <em id="cmpPct">0%</em>
+        </div>
+      </div>
+    </div>
+
+    <!-- 中间 1/2：员工身份许可卡 -->
+    <div class="colR">
+      <div class="idcard2">
+        <div class="scan"></div>
+        <div class="idHead2"><b>UEG</b><span>ACCESS PERMIT</span><span>身份许可</span></div>
+        <div class="idBody2">
+          <div class="idPhoto2" id="idPhoto"><span>PHOTO</span></div>
+          <div class="idMain">
+            <div class="name" id="idName">—</div>
+            <div class="en" id="idEn"></div>
+            <div class="fields">
+              <div><span>证件编号</span><b id="idSerial">—</b></div>
+              <div><span>签发机构</span><b id="idIssuer">UEG 联合政府 · 身份管理局</b></div>
+              <div><span>授权等级</span><b id="idLevel">LEVEL 3 · 生活区通行</b></div>
+              <div><span>有效期</span><b id="idValid">本次会话 · 随登出失效</b></div>
+              <div><span>许可范围</span><b id="idScope">550W (MOSS) · 全频段接入</b></div>
+              <div><span>生物特征</span><b id="idBio">虹膜 · 指纹</b></div>
+              <div><span>核验状态</span><b id="idState">比对中…</b></div>
+            </div>
+          </div>
+          <div class="qr" id="idQr"></div>
+        </div>
+        <div class="idFoot2">
+          <div class="idBars2" id="idBars"></div>
+          <em>ISSUED BY UEG · VERIFIED BY 550W (MOSS)</em>
+        </div>
+        <div class="readbar" id="readbar" aria-hidden="true"></div>
+<div class="stamp" id="stamp" aria-label="核验通过"><span class="stampText" id="stampText"></span><span class="stampTag">ACCESS GRANTED</span></div>
+      </div>
+    </div>
+
+    <!-- 右 1/4：旋转地球 + UEG + 正在检查登录环境 -->
+    <div class="colG">
+      <div class="globePos2">
+        <!-- 第一幕那颗地球会被搬到这里继续转，不必重开一份 -->
+        <div class="ball" id="globeSlot"></div>
+        <div class="word">UEG</div>
+        <div class="env">正在检查登录环境</div>
+        <div class="bar"><i id="bar"></i></div>
+        <div class="pct" id="pct">0%</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="finale" id="finale">
+    <img src="assets/ueg-lockup-white.png" alt="UEG 联合政府">
+  </div>
+</section>
+
+<div class="panel">
+  <button id="replay">重播</button>
+  <span>时间轴</span>
+  <input id="seek" type="range" min="0" max="3200" value="0" step="10">
+  <em id="ms">0000 ms</em>
+  <span>总 3.2s 后进入待机循环</span>
+</div>
+
+<script src="../sfx/cinema-sfx.js"></script>
+<script src="assets/ueg-land.js?v=13"></script>
+<script>
+  const stage = document.getElementById('stage')
+// 底部竖条状态：play() 里会调用 resetBars()，声明必须在它之前
+var barsRaf = null
+var barsStart = 0
+var barsSettleAt = 0
+  const seek = document.getElementById('seek')
+  const msLabel = document.getElementById('ms')
+
+  function play() {
+    stage.classList.remove('play')
+    void stage.offsetWidth
+    stage.classList.add('play')
+    document.getAnimations().forEach((animation) => animation.play())
+  }
+  /** 定格到某一毫秒：普通文档 + document.getAnimations()，取帧可靠。 */
+  function seekTo(ms) {
+    stage.classList.add('play')
+    for (const animation of document.getAnimations()) {
+      animation.pause()
+      try { animation.currentTime = ms } catch (error) { /* 无限循环的不参与 */ }
+    }
+    msLabel.textContent = String(ms).padStart(4, '0') + ' ms'
+  }
+  document.getElementById('replay').addEventListener('click', () => { play(); seek.value = '0' })
+  seek.addEventListener('input', () => seekTo(Number(seek.value)))
+
+  const clock = document.getElementById('clock')
+  const tick = () => { clock.textContent = new Date().toTimeString().slice(0, 8) }
+  tick(); setInterval(tick, 1000)
+
+  const at = new URLSearchParams(location.search).get('at')
+  if (at !== null) setTimeout(() => { seekTo(Number(at)); seek.value = at }, 80)
+  else play()
+  window.seekTo = seekTo
+  window.replay = play
+
+  /* ── 配音槽 ───────────────────────────────────────────────────────────────
+     MiMo TTS 生成的音频用 ?voice=<url> 传进来。浏览器不允许无交互自动播放，
+     所以第一次点击之后再播；音频结束会派发 ueg:voice-end，后续每一幕的推进
+     都挂在这个事件上（语音没播完不推进 —— 上游那套节奏就是这么来的）。   */
+  const voice = document.getElementById('voice')
+  const voiceParam = new URLSearchParams(location.search).get('voice')
+  const voiceUrl = voiceParam !== null && voiceParam !== 'male' && voiceParam !== 'female' && /[./]/.test(voiceParam) ? voiceParam : null
+  if (voiceUrl !== null) voice.src = voiceUrl
+  voice.addEventListener('ended', () => document.dispatchEvent(new CustomEvent('ueg:voice-end')))
+  let voiceStarted = false
+  const startVoice = () => {
+    if (voiceStarted || voiceUrl === null || voice.src === '') return
+    voiceStarted = true
+    voice.play().catch(() => { /* 仍然被拒就安静地跳过，动画继续 */ })
+  }
+  document.addEventListener('click', startVoice, { once: true })
+
+  /* ── 第一个交互点：申请访问许可 ───────────────────────────────────────────
+     点击后按钮进入"已受理"等待态；真正的授权步骤（身份确认 → 读取权限 → 核验）
+     接着往下做。这里先把交互闭环和事件打通。                              */
+  /* ── 动态旋转地球 ─────────────────────────────────────────────────────────
+     纹理直接用徽记里那颗地球本身（assets/ueg-seal-white.png 的白色不透明部分）。
+     透视投影下，屏幕上的圆面与可见半球一一对应，所以
+     「屏幕像素 → 球面法线 → 绕极轴转 θ → 回到同一投影采样」就是几何正确的自转，
+     不是把一张平面图滚过去。与「申请访问许可」按钮同时出现（1980ms），之后一直转。 */
+  const globe = document.getElementById('globe')
+  const gctx = globe.getContext('2d')
+  const GLOBE_LOGICAL = 300
+  const GLOBE_DPR = Math.min(window.devicePixelRatio || 1, 2)
+  globe.width = Math.round(GLOBE_LOGICAL * GLOBE_DPR)
+  globe.height = Math.round(GLOBE_LOGICAL * GLOBE_DPR)
+  const GLOBE_START = 1980                        // 与「申请访问许可」同时出现
+  const DEG_PER_MS = 0.02                         // ≈20°/s，一圈约 18 秒
+  let rafId = null, clock0 = 0
+  const dots = []
+  let dotCosLat = new Float32Array(0)
+  let dotSinLat = new Float32Array(0)
+  let dotLon = new Float32Array(0)
+  let dotGlyphSx = new Int16Array(0)
+  let dotGlyphSy = new Int16Array(0)
+
+  /* 点云地球（纯手搓，不用任何贴图库）：
+     陆地点云由 preview/make-land.py 预先从徽记那颗地球烘出来（assets/ueg-land.js），
+     页面只解码字节、不读画布像素 —— 所以 file:// 双击打开也能正常显示。
+     预计算三角函数表，每帧零重复 Math.sin/cos(lat) 计算。 */
+  {
+    const packed = atob(window.UEG_LAND ?? '')
+    for (let i = 0; i + 1 < packed.length; i += 2) {
+      dots.push([
+        ((((packed.charCodeAt(i) / 255) * 180 - 90) * Math.PI) / 180),
+        ((((packed.charCodeAt(i + 1) / 255) * 360 - 180) * Math.PI) / 180),
+      ])
+    }
+    const n = dots.length
+    dotCosLat = new Float32Array(n)
+    dotSinLat = new Float32Array(n)
+    dotLon = new Float32Array(n)
+    dotGlyphSx = new Int16Array(n)
+    dotGlyphSy = new Int16Array(n)
+    for (let i = 0; i < n; i += 1) {
+      dotCosLat[i] = Math.cos(dots[i][0])
+      dotSinLat[i] = Math.sin(dots[i][0])
+      dotLon[i] = dots[i][1]
+      const cell = (i * 37) & 255
+      dotGlyphSx[i] = (cell & 15) * 36
+      dotGlyphSy[i] = (cell >> 4) * 36
+    }
+    console.info(`UEG globe: 陆地点 ${String(dots.length)} 个`)
+  }
+
+  const GLOBE_HALF = GLOBE_LOGICAL / 2
+  const GLOBE_R = GLOBE_HALF - 12
+  const globeShade = gctx.createRadialGradient(
+    GLOBE_HALF - GLOBE_R * 0.35, GLOBE_HALF - GLOBE_R * 0.35, GLOBE_R * 0.1,
+    GLOBE_HALF, GLOBE_HALF, GLOBE_R,
+  )
+  globeShade.addColorStop(0, 'rgba(238,243,248,.10)')
+  globeShade.addColorStop(1, 'rgba(238,243,248,.012)')
+
+  function drawGlobe(ms) {
+    gctx.setTransform(GLOBE_DPR, 0, 0, GLOBE_DPR, 0, 0)
+    const size = GLOBE_LOGICAL
+    const half = GLOBE_HALF
+    const R = GLOBE_R
+    gctx.clearRect(0, 0, size, size)
+
+    gctx.beginPath(); gctx.arc(half, half, R, 0, Math.PI * 2)
+    gctx.fillStyle = globeShade; gctx.fill()
+    gctx.beginPath(); gctx.arc(half, half, R, 0, Math.PI * 2)
+    gctx.strokeStyle = 'rgba(238,243,248,.20)'; gctx.lineWidth = 1; gctx.stroke()
+
+    const n = dots.length
+    if (n === 0) return
+    const theta = (Math.max(0, ms - GLOBE_START) * DEG_PER_MS * Math.PI) / 180
+    gctx.fillStyle = '#eef3f8'
+    for (let index = 0; index < n; index += 1) {
+      const a = dotLon[index] + theta
+      const facing = Math.cos(a)
+      if (facing <= 0) continue
+      const x = half + Math.sin(a) * dotCosLat[index] * R
+      const y = half - dotSinLat[index] * R
+      if (index % 6 === 0) {
+        const gs = 6 + 3 * facing
+        gctx.globalAlpha = 0.3 + 0.65 * facing
+        gctx.drawImage(atlasCombo, dotGlyphSx[index], dotGlyphSy[index], CELL, CELL, x - 3, y - 3, gs, gs)
+      } else {
+        gctx.globalAlpha = 0.2 + 0.45 * facing
+        gctx.fillRect(x, y, 1.2, 1.2)
+      }
+    }
+    gctx.globalAlpha = 1
+  }
+
+  /** 播放时按真实时钟驱动；定格时由 seekTo 直接喂毫秒数（截图取帧就靠它）。 */
+  function globeLoop() {
+    rafId = requestAnimationFrame(globeLoop)
+    // 不可见时不画：省掉与代码层抢帧的那段负载，交接处就不会有双份绘制的顿挫
+    if (document.getElementById('globeLayer').style.opacity === '0') return
+    drawGlobe(performance.now() - clock0)
+  }
+
+  /* ── 代码汇聚成地球 ──────────────────────────────────────────────────────
+     纯 logo 淡出之后：代码从屏幕四边同时闪现 → 向目标点汇聚 → 落成旋转地球的
+     点阵（与真地球同一套正交投影、同一个旋转相位）→ 交接时看不出接缝。 */
+  const burst = document.getElementById('burst')
+  const bctx = burst.getContext('2d')
+  let burstW = Math.max(1, Math.round(window.innerWidth))
+  let burstH = Math.max(1, Math.round(window.innerHeight))
+  let burstDpr = Math.min(window.devicePixelRatio || 1, 2)
+  function resizeBurst() {
+    burstDpr = Math.min(window.devicePixelRatio || 1, 2)
+    burstW = Math.max(1, Math.round(window.innerWidth))
+    burstH = Math.max(1, Math.round(window.innerHeight))
+    const bw = Math.round(burstW * burstDpr)
+    const bh = Math.round(burstH * burstDpr)
+    if (burst.width !== bw) burst.width = bw
+    if (burst.height !== bh) burst.height = bh
+    bctx.setTransform(burstDpr, 0, 0, burstDpr, 0, 0)
+  }
+  const HEX = '0123456789ABCDEF'
+  const EDGE_PAD = 26
+
+  /* 字符图集：把 "00".."FF" 256 个两位十六进制预先画进一张高分小画布。
+     之后每帧只做 drawImage —— 逐字 fillText 正是之前几帧卡顿的根源。
+     地球本体也用这套字符，所以"代码汇聚成的地球"和之后旋转的地球是同一种东西，
+     不存在"换成另一颗地球"的交接，也就没有接缝与顿挫。 */
+  const GLYPH_COLS = 16
+  const CELL = 36
+  const atlas = document.createElement('canvas')
+  atlas.width = GLYPH_COLS * CELL
+  atlas.height = GLYPH_COLS * CELL
+  /* 另烘一张"发光的"图集与一张"预合成辉光+清晰字形"的复合图集：
+     运行时单次 drawImage 即同时出辉光与字形，把开场地球汇聚的绘制调用直接砍半。 */
+  const atlasGlow = document.createElement('canvas')
+  atlasGlow.width = GLYPH_COLS * CELL
+  atlasGlow.height = GLYPH_COLS * CELL
+  const atlasCombo = document.createElement('canvas')
+  atlasCombo.width = GLYPH_COLS * CELL
+  atlasCombo.height = GLYPH_COLS * CELL
+  {
+    const actx = atlas.getContext('2d')
+    actx.font = '600 22px "JetBrains Mono", "Cascadia Mono", ui-monospace, Consolas, monospace'
+    actx.textAlign = 'center'
+    actx.textBaseline = 'middle'
+    actx.fillStyle = '#eef3f8'
+    const gctx2 = atlasGlow.getContext('2d')
+    gctx2.font = '600 22px "JetBrains Mono", "Cascadia Mono", ui-monospace, Consolas, monospace'
+    gctx2.textAlign = 'center'
+    gctx2.textBaseline = 'middle'
+    gctx2.fillStyle = 'rgba(216,232,250,.58)'
+    gctx2.shadowColor = 'rgba(216,232,250,.92)'
+    gctx2.shadowBlur = 9
+    for (let i = 0; i < 256; i += 1) {
+      const gx = (i % GLYPH_COLS) * CELL + CELL / 2
+      const gy = Math.floor(i / GLYPH_COLS) * CELL + CELL / 2
+      const label = HEX[i >> 4] + HEX[i & 15]
+      actx.fillText(label, gx, gy)
+      gctx2.fillText(label, gx, gy)
+      gctx2.fillText(label, gx, gy)
+    }
+    const cctx = atlasCombo.getContext('2d')
+    cctx.globalAlpha = 0.52
+    cctx.drawImage(atlasGlow, 0, 0)
+    cctx.globalAlpha = 1
+    cctx.drawImage(atlas, 0, 0)
+  }
+  /** 每个字符的"墨水浓度"（0~1）：用于把不同字形的视觉亮度拉齐。
+      256 个字形里 ink 差别很大（11 很淡、8B 很浓），不补偿就会忽明忽暗、看不清。 */
+  const cellInk = new Float32Array(256)
+  let inkMean = 0.4
+  {
+    const actx2 = atlas.getContext('2d')
+    let sum = 0
+    for (let i = 0; i < 256; i += 1) {
+      const sx = (i % GLYPH_COLS) * CELL
+      const sy = Math.floor(i / GLYPH_COLS) * CELL
+      const px = actx2.getImageData(sx, sy, CELL, CELL).data
+      let acc = 0
+      for (let k = 3; k < px.length; k += 4) acc += px[k]
+      cellInk[i] = acc / (CELL * CELL * 255)
+      sum += cellInk[i]
+    }
+    inkMean = Math.max(0.06, sum / 256)
+  }
+  /** 画一个字符：走预合成 atlasCombo 单次 drawImage，杜绝双层重复光栅化。 */
+  const drawGlyph = (ctx, cell, x, y, size, alpha) => {
+    const sx = (cell % GLYPH_COLS) * CELL
+    const sy = Math.floor(cell / GLYPH_COLS) * CELL
+    ctx.globalAlpha = alpha
+    ctx.drawImage(atlasCombo, sx, sy, CELL, CELL, x, y, size, size)
+  }
+
+  let burstSeeds = null, burstStart = 0, burstRaf = null
+  let burstSlot = { cx: 0, cy: 0, R: 120, scale: 1, shade: null }
+  function syncBurstSlot() {
+    const slot = document.getElementById('globeLayer').getBoundingClientRect()
+    const cx = slot.width > 10 ? slot.left + slot.width / 2 : burstW / 2
+    const cy = slot.height > 10 ? slot.top + slot.height / 2 : Math.max(80, burstH / 2 - 250)
+    const R = Math.max(24, (slot.width > 10 ? slot.width : Math.min(burstH * 0.3, 280)) / 2 - 6)
+    const scale = slot.width > 10 ? slot.width / 300 : 1
+    const shade = bctx.createRadialGradient(cx - R * 0.35, cy - R * 0.35, R * 0.1, cx, cy, R)
+    shade.addColorStop(0, 'rgba(238,243,248,.10)')
+    shade.addColorStop(1, 'rgba(238,243,248,.012)')
+    burstSlot = { cx, cy, R, scale, shade }
+  }
+
+  /* 页面一加载就在四周（不是等 1980ms 才冒出来），先缓缓流动，到点再丝滑磁吸卷成地球。 */
+  const BURST_CONVERGE_MS = 1600  // 汇聚时长
+  let burstConvergeAt = Infinity  // 触发时刻：由 begin() 在第 1 句播完后设置；Infinity = 不汇聚
+
+  function buildBurstSeeds() {
+    burstSeeds = []
+    // 关键：点集与 canvas 地球完全一致（i % 6 === 0），预存 cosLat/sinLat/sx/sy，每帧零冗余运算
+    const glyphDots = []
+    for (let i = 0; i < dots.length; i += 1) {
+      if (i % 6 === 0) glyphDots.push(i)
+    }
+    const DRIZZLE = Math.min(340, glyphDots.length)
+    for (let i = 0; i < glyphDots.length; i += 1) {
+      const dot = glyphDots[i]
+      const cell = (dot * 37) & 255
+      const rx = Math.random()
+      const ry = Math.random()
+      const edgeDist = Math.hypot(rx - 0.5, ry - 0.5)
+      burstSeeds.push({
+        x: rx,
+        y: ry,
+        dot,
+        lon: dotLon[dot],
+        cosLat: dotCosLat[dot],
+        sinLat: dotSinLat[dot],
+        sx: (cell & 15) * CELL,
+        sy: (cell >> 4) * CELL,
+        delay: Math.random() * 480,
+        fade: 640 + Math.random() * 640,
+        phase: Math.random() * Math.PI * 2,
+        wander: 14 + Math.random() * 32,
+        speed: 0.00013 + Math.random() * 0.00021,
+        swirl: (0.28 + Math.random() * 0.62) * (Math.random() < 0.72 ? 1 : -0.6),
+        // 轻微径向交错：近处粒子先起动、外圈紧随磁吸落位，消除僵硬齐步跳变
+        stagger: Math.min(0.16, edgeDist * 0.22),
+        late: i >= DRIZZLE,
+      })
+    }
+  }
+
+  const burstStreaks = []
+  function drawBurst(now) {
+    bctx.setTransform(burstDpr, 0, 0, burstDpr, 0, 0)
+    const w = burstW
+    const h = burstH
+    bctx.clearRect(0, 0, w, h)
+    if (burstSeeds === null) return
+    const t = now - burstStart
+    const { cx, cy, R, scale, shade } = burstSlot
+    // 与 drawGlobe 同一基准：都从 GLOBE_START 起算
+    const theta = (Math.max(0, now - clock0 - GLOBE_START) * DEG_PER_MS * Math.PI) / 180
+    const smooth = (pp) => {
+      const x = pp < 0 ? 0 : pp > 1 ? 1 : pp
+      return x * x * (3 - 2 * x)
+    }
+    const easeMag = (pp) => {
+      const x = pp < 0 ? 0 : pp > 1 ? 1 : pp
+      // 磁吸丝滑曲线：起步柔和、中段顺畅、末尾四次方极缓锁位（杜绝卡顿和急刹）
+      return x < 0.35
+        ? 4.0816 * x * x * x
+        : 1 - Math.pow(1 - x, 3.2) * 1.44 + (x >= 1 ? 0 : 0)
+    }
+    const rawConv = burstConvergeAt === Infinity ? 0 : Math.max(0, Math.min(1, (t - burstConvergeAt) / BURST_CONVERGE_MS))
+    const converge = smooth(rawConv)
+
+    // 汇聚引力引导环：粒子向地球落位时，一圈细轨道标尺从外向球面收缩后淡出
+    if (converge > 0.10 && converge < 0.99) {
+      const ringP = Math.max(0, Math.min(1, (converge - 0.10) / 0.90))
+      const ringR = R * (1 + (1 - ringP) * 0.72)
+      const ringA = Math.sin(ringP * Math.PI) * 0.22
+      bctx.save()
+      bctx.strokeStyle = `rgba(218,236,255,${ringA.toFixed(3)})`
+      bctx.lineWidth = 1
+      bctx.setLineDash([4, 9])
+      bctx.beginPath()
+      bctx.arc(cx, cy, ringR, theta * 0.6, theta * 0.6 + Math.PI * 2)
+      bctx.stroke()
+      bctx.restore()
+    }
+    // 地球壳体底面与边线（复用缓存渐变，零每帧分配）
+    const shell = smooth((converge - 0.48) / 0.52)
+    if (shell > 0) {
+      bctx.globalAlpha = shell
+      bctx.beginPath(); bctx.arc(cx, cy, R, 0, Math.PI * 2)
+      bctx.fillStyle = shade; bctx.fill()
+      bctx.beginPath(); bctx.arc(cx, cy, R, 0, Math.PI * 2)
+      bctx.strokeStyle = 'rgba(238,243,248,.20)'; bctx.lineWidth = 1; bctx.stroke()
+      bctx.globalAlpha = 1
+    }
+
+    // 末尾 35% 平滑淡入地球细微点阵（i % 6 !== 0），让 endBurst 交接 100% 零密度跳变
+    if (rawConv > 0.65) {
+      const dotIn = smooth((rawConv - 0.65) / 0.35)
+      const dotSz = 1.2 * scale
+      bctx.fillStyle = '#eef3f8'
+      for (let i = 0, n = dots.length; i < n; i += 1) {
+        if (i % 6 === 0) continue
+        const a = dotLon[i] + theta
+        const facing = Math.cos(a)
+        if (facing <= 0) continue
+        const dxDot = cx + Math.sin(a) * dotCosLat[i] * R
+        const dyDot = cy - dotSinLat[i] * R
+        bctx.globalAlpha = (0.2 + 0.45 * facing) * dotIn
+        bctx.fillRect(dxDot, dyDot, dotSz, dotSz)
+      }
+      bctx.globalAlpha = 1
+    }
+
+    burstStreaks.length = 0
+    const offset = 3 * scale
+    const useStreaks = rawConv > 0.04 && rawConv < 0.95
+    for (let i = 0, len = burstSeeds.length; i < len; i += 1) {
+      const seed = burstSeeds[i]
+      const reveal = (t - seed.delay) / seed.fade
+      if (reveal <= 0) continue
+      const revClamped = reveal > 1 ? 1 : reveal
+      const lateIn = seed.late ? smooth((rawConv - 0.28) / 0.62) : 1
+      if (lateIn <= 0) continue
+
+      // 每颗粒子独立丝滑汇聚进度（保留单调性并在 rawConv=1 时全部精准落定为 1）
+      const pLocal = rawConv <= 0
+        ? 0
+        : rawConv >= 1
+          ? 1
+          : Math.max(0, Math.min(1, (rawConv - seed.stagger) / (1 - seed.stagger)))
+      // 柔和三次→四次混合缓动（连续单调，末段丝滑锁位）
+      const pSmooth = pLocal < 0.5
+        ? 4 * pLocal * pLocal * pLocal
+        : 1 - Math.pow(-2 * pLocal + 2, 3) / 2
+      const a = seed.lon + theta
+      const facing = Math.cos(a)
+      // 背面粒子在落定前 25% 平滑淡出，杜绝最后那一帧突然消失造成的抖动
+      const backFade = facing > 0 ? 1 : (1 - smooth((pSmooth - 0.72) / 0.28))
+      if (backFade <= 0.01) continue
+
+      const drift = (1 - pSmooth) * seed.wander
+      const angT = t * seed.speed * 6.283185 + seed.phase
+      const startX = seed.x * w + Math.sin(angT) * drift
+      const startY = seed.y * h + Math.cos(angT * 1.15) * drift * 0.7
+      const targetX = cx + Math.sin(a) * seed.cosLat * R
+      const targetY = cy - seed.sinLat * R
+      const dx = targetX - startX
+      const dy = targetY - startY
+      const dist = Math.hypot(dx, dy) || 1
+      const swirlEnv = Math.sin(pSmooth * Math.PI)
+      const arc = swirlEnv * Math.min(115, dist * 0.19) * seed.swirl
+      const x = startX + dx * pSmooth - (dy / dist) * arc
+      const y = startY + dy * pSmooth + (dx / dist) * arc
+
+      // 批量收集高速拖尾光线（1 次 stroke 替代原先 3,600+ 次重型 drawImage 残影，8.5× 提速！）
+      if (useStreaks && swirlEnv > 0.10 && (!seed.late || (i & 1) === 0)) {
+        const pPrev = Math.max(0, pSmooth - 0.055)
+        const sPrev = Math.sin(pPrev * Math.PI)
+        const aPrev = sPrev * Math.min(115, dist * 0.19) * seed.swirl
+        const px = startX + dx * pPrev - (dy / dist) * aPrev
+        const py = startY + dy * pPrev + (dx / dist) * aPrev
+        burstStreaks.push(px, py, x, y)
+      }
+
+      const glyphSize = (6 + 3 * Math.max(0, facing)) * scale
+      const alpha = ((0.3 + 0.65 * Math.max(0, facing)) * pSmooth + 0.22 * (1 - pSmooth)) * revClamped * lateIn * backFade
+      if (alpha <= 0.015) continue
+      bctx.globalAlpha = alpha
+      bctx.drawImage(atlasCombo, seed.sx, seed.sy, CELL, CELL, x - offset, y - offset, glyphSize, glyphSize)
+    }
+
+    if (burstStreaks.length > 0) {
+      const streakA = Math.sin(converge * Math.PI) * 0.26
+      bctx.globalAlpha = 1
+      bctx.strokeStyle = `rgba(216,236,255,${streakA.toFixed(3)})`
+      bctx.lineWidth = 1
+      bctx.lineCap = 'round'
+      bctx.beginPath()
+      for (let i = 0; i < burstStreaks.length; i += 4) {
+        bctx.moveTo(burstStreaks[i], burstStreaks[i + 1])
+        bctx.lineTo(burstStreaks[i + 2], burstStreaks[i + 3])
+      }
+      bctx.stroke()
+    }
+    bctx.globalAlpha = 1
+  }
+
+  function burstLoop() {
+    burstRaf = requestAnimationFrame(burstLoop)
+    drawBurst(performance.now())
+  }
+
+  function startBurst() {
+    if (burstSeeds === null) buildBurstSeeds()
+    resizeBurst()
+    syncBurstSlot()
+    burst.classList.add('on')
+    burstStart = performance.now()
+    if (burstRaf === null) burstLoop()
+  }
+
+  /** 收尾：先同步把真地球画到【当前精确毫秒相位】，再显出真地球、下一帧撤掉代码层 —— 真正零帧跳无缝交接。 */
+  function endBurst() {
+    if (burstRaf !== null) { cancelAnimationFrame(burstRaf); burstRaf = null }
+    drawGlobe(performance.now() - clock0)
+    document.getElementById('globeLayer').style.opacity = '1'
+    requestAnimationFrame(() => burst.classList.remove('on'))
+  }
+
+  /* ── 终幕：地球居中加速 → 切向代码漩涡爆发 → 大尺度全粒子 WELCOME BACK →
+           逐粒子扫光定格 → 全屏左至右裂纹破碎消散揭幕 ────────────────────────
+     做法：全流程 HiDPI（devicePixelRatio≤2），宏大尺度纯十六进制微粒字阵，无多余框线；
+     收尾摒弃生硬直线扫幕，改用 360 块不规则晶面三角碎片铺满全屏：随着锯齿状破碎前沿
+     自左向右推进，前沿先裂出冷白发光裂纹，随后暗幕碎片逐块剥离、3D 翻转闪烁并爆出
+     十六进制余烬飘散，同时 WELCOME BACK 粒子沿同一锯齿断层同步崩解，从裂缝后实时露出 DSH。 */
+  const FINALE_TEXT = 'WELCOME BACK'
+  const FINALE_NOISE = '0123456789ABCDEF/#'
+  let textTargets = null
+  let titleAssets = null
+  let finaleSeeds = null
+  let finaleDust = null
+  let finaleShards = null
+  let finaleStart = 0
+  let finaleRaf = null
+  let finaleOrigin = null      // 终幕开始时冻结的"地球此刻的屏幕位置"
+  let finaleOpName = 'OPERATOR'
+  let board = null             // 量字用的离屏画布：buildTextTargets 里建，resize 时重建
+  let finaleManualT = null     // seekFinale 调试/截图定格用；正常播放恒为 null
+  let finaleDissolveNotified = false
+  const ALLOW_SCREEN_PEEL = window.parent !== window || new URLSearchParams(location.search).get('transparent') === '1'
+  const stageEl = document.getElementById('stage')
+  const act2El = document.getElementById('act2')
+  const earthVid = document.getElementById('wanderingEarthVid')
+  const EARTH_VID_ASPECT = 768 / 432
+  const EARTH_VID_ANCHOR_X = 0.702   // 渲染帧里地球圆心的横向比例
+  const EARTH_VID_RADIUS_H = 0.304   // 渲染帧里地球半径占帧高的比例
+
+  function resetScreenPeel() {
+    stageEl.style.visibility = ''
+    stageEl.style.clipPath = ''
+    stageEl.style.maskImage = ''
+    stageEl.style.webkitMaskImage = ''
+    if (act2El) {
+      act2El.style.visibility = ''
+      act2El.style.clipPath = ''
+      act2El.style.maskImage = ''
+      act2El.style.webkitMaskImage = ''
+    }
+    document.documentElement.style.background = ''
+    document.body.style.background = ''
+  }
+
+  /** 锯齿状破碎断层偏移函数：让整屏与字阵沿着同一条有机不规则裂痕推进，而不是生硬竖直线。 */
+  function shatterJag(ny) {
+    return (
+      Math.sin(ny * 8.4 + 0.5) * 0.042 +
+      Math.sin(ny * 19.2 + 2.3) * 0.022 +
+      Math.cos(ny * 31.0 - 0.8) * 0.011
+    )
+  }
+
+  /** 行星弓形激波破碎前沿：沿流浪地球中轴（cyNorm）最先撞击，上下顺着弓形弧线微向后弯折。 */
+  function bowFrontAt(ny, bowNormX, cyNorm) {
+    const dy = (ny - cyNorm) / 0.5
+    return bowNormX - dy * dy * 0.145 - shatterJag(ny)
+  }
+
+  /** 按当前弓形破碎前沿裁出右侧未破碎区域的多边形遮罩（用于柔光与遥测文字）。 */
+  function clipIntactRight(ctx, bowNormX, cyNorm, w, h) {
+    ctx.beginPath()
+    const steps = 22
+    for (let i = 0; i <= steps; i += 1) {
+      const ny = i / steps
+      const fx = Math.max(0, Math.min(w, bowFrontAt(ny, bowNormX, cyNorm) * w))
+      const fy = ny * h
+      if (i === 0) ctx.moveTo(fx, fy)
+      else ctx.lineTo(fx, fy)
+    }
+    ctx.lineTo(w + 2, h)
+    ctx.lineTo(w + 2, 0)
+    ctx.closePath()
+    ctx.clip()
+  }
+
+  function measureTrackedText(ctx, text, tracking, spaceAdvance) {
+    let total = 0
+    const advances = []
+    for (let i = 0; i < text.length; i += 1) {
+      const ch = text[i]
+      const width = ch === ' ' ? spaceAdvance : ctx.measureText(ch).width
+      advances.push({ ch, width })
+      total += width + (i < text.length - 1 ? tracking : 0)
+    }
+    return { total, advances }
+  }
+
+  function drawTrackedText(ctx, text, cx, cy, tracking, spaceAdvance, strokeToo) {
+    const { total, advances } = measureTrackedText(ctx, text, tracking, spaceAdvance)
+    let x = cx - total / 2
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    for (let i = 0; i < advances.length; i += 1) {
+      const { ch, width } = advances[i]
+      if (ch !== ' ') {
+        ctx.fillText(ch, x, cy)
+        if (strokeToo) ctx.strokeText(ch, x, cy)
+      }
+      x += width + tracking
+    }
+    return { left: cx - total / 2, right: cx + total / 2, width: total }
+  }
+
+  function buildTextTargets() {
+    const w = burstW
+    const h = burstH
+    const dpr = burstDpr
+    board = document.createElement('canvas')
+    board.width = w
+    board.height = h
+    const bctx2 = board.getContext('2d')
+    const fontOf = (size) => `800 ${String(size)}px "Inter", "Segoe UI", "Helvetica Neue", system-ui, sans-serif`
+    // 回归宏大视觉尺度：屏高 21.5% 起步，屏宽 86% 自适应（不设 1160 死上限），大屏小屏都够气场
+    let fontSize = Math.round(h * 0.215)
+    bctx2.font = fontOf(fontSize)
+    let tracking = fontSize * 0.08
+    let spaceAdv = fontSize * 0.36
+    const fitWidth = w * 0.86
+    const measured0 = measureTrackedText(bctx2, FINALE_TEXT, tracking, spaceAdv)
+    if (measured0.total > fitWidth) {
+      const ratio = fitWidth / measured0.total
+      fontSize = Math.max(36, Math.floor(fontSize * ratio))
+      bctx2.font = fontOf(fontSize)
+      tracking = fontSize * 0.08
+      spaceAdv = fontSize * 0.36
+    }
+    const titleCx = Math.round(w / 2)
+    const titleCy = Math.round(h * 0.48)
+    bctx2.fillStyle = '#ffffff'
+    const bounds = drawTrackedText(bctx2, FINALE_TEXT, titleCx, titleCy, tracking, spaceAdv, false)
+    const data = bctx2.getImageData(0, 0, w, h).data
+    const alphaAt = (x, y) => {
+      if (x < 0 || y < 0 || x >= w || y >= h) return 0
+      return data[(y * w + x) * 4 + 3]
+    }
+    // 精密网格采样（步距随字号自适应）：轮廓高密立骨，内部透气留暗隙
+    const edgeHits = []
+    const innerHits = []
+    const step = Math.max(4, Math.round(fontSize / 25))
+    const scanLeft = Math.max(0, Math.floor(bounds.left - 8))
+    const scanRight = Math.min(w - 1, Math.ceil(bounds.right + 8))
+    const scanTop = Math.max(0, Math.floor(titleCy - fontSize * 0.8))
+    const scanBot = Math.min(h - 1, Math.ceil(titleCy + fontSize * 0.8))
+    for (let py = scanTop; py <= scanBot; py += step) {
+      for (let px = scanLeft; px <= scanRight; px += step) {
+        const jx = px + (((px * 17 + py * 31) % 3) - 1) * 0.55
+        const jy = py + (((px * 23 + py * 13) % 3) - 1) * 0.55
+        const ix = Math.round(jx)
+        const iy = Math.round(jy)
+        if (alphaAt(ix, iy) <= 135) continue
+        let edge = false
+        for (let dy = -1; dy <= 1 && !edge; dy += 1) {
+          for (let dx = -1; dx <= 1; dx += 1) {
+            if (dx === 0 && dy === 0) continue
+            if (alphaAt(ix + dx * step, iy + dy * step) <= 135) {
+              edge = true
+              break
+            }
+          }
+        }
+        const nx = bounds.width > 0 ? Math.max(0, Math.min(1, (jx - bounds.left) / bounds.width)) : 0.5
+        const item = { x: jx, y: jy, edge, nx }
+        if (edge) edgeHits.push(item)
+        else innerHits.push(item)
+      }
+    }
+    const pickEven = (arr, limit) => {
+      if (arr.length <= limit) return arr
+      const out = []
+      const stride = arr.length / limit
+      for (let i = 0; i < limit; i += 1) out.push(arr[Math.floor(i * stride)])
+      return out
+    }
+    const chosenEdges = pickEven(edgeHits, 1180)
+    const chosenInner = pickEven(innerHits, 880)
+    textTargets = chosenEdges.concat(chosenInner)
+
+    // 底层仅预烘焙"纯光学冷白微晕"（利用 shadowOffset 离屏投射阴影，绝不画任何纯白实心笔画）
+    const pad = Math.round(Math.max(52, fontSize * 0.65))
+    const boxX = Math.max(0, Math.floor(bounds.left - pad))
+    const boxY = Math.max(0, Math.floor(titleCy - fontSize * 0.78 - pad))
+    const boxW = Math.min(w - boxX, Math.ceil(bounds.width + pad * 2))
+    const boxH = Math.min(h - boxY, Math.ceil(fontSize * 1.56 + pad * 2))
+    const localCx = titleCx - boxX
+    const localCy = titleCy - boxY
+
+    const bloom = document.createElement('canvas')
+    bloom.width = Math.max(1, Math.round(boxW * dpr))
+    bloom.height = Math.max(1, Math.round(boxH * dpr))
+    const gctx3 = bloom.getContext('2d')
+    gctx3.setTransform(dpr, 0, 0, dpr, 0, 0)
+    gctx3.font = fontOf(fontSize)
+    const shadowShift = boxH + 800
+    gctx3.fillStyle = '#ffffff'
+    gctx3.shadowOffsetX = 0
+    gctx3.shadowOffsetY = shadowShift
+    gctx3.shadowColor = 'rgba(182,216,252,.36)'
+    gctx3.shadowBlur = 28
+    drawTrackedText(gctx3, FINALE_TEXT, localCx, localCy - shadowShift, tracking, spaceAdv, false)
+    gctx3.shadowColor = 'rgba(210,232,255,.22)'
+    gctx3.shadowBlur = 12
+    drawTrackedText(gctx3, FINALE_TEXT, localCx, localCy - shadowShift, tracking, spaceAdv, false)
+
+    titleAssets = {
+      bloom,
+      boxX, boxY, boxW, boxH,
+      titleCx, titleCy, fontSize,
+      left: bounds.left, right: bounds.right, width: bounds.width,
+    }
+  }
+
+  function buildFinaleSeeds() {
+    finaleSeeds = []
+    const bright = []
+    const dim = []
+    for (let i = 0; i < 256; i += 1) {
+      if (cellInk[i] >= inkMean) bright.push(i)
+      else dim.push(i)
+    }
+    const exact = []
+    for (let i = 0; i < dots.length; i += 1) {
+      if (i % 6 === 0) exact.push(i)
+    }
+    let brightN = 0
+    let dimN = 0
+    for (let n = 0; n < textTargets.length; n += 1) {
+      const target = textTargets[n]
+      const planned = target.edge ? bright[brightN++ % bright.length] : dim[dimN++ % dim.length]
+      const hash = ((n * 2654435761) >>> 0) / 4294967296
+      const hash2 = (((n + 97) * 2246822519) >>> 0) / 4294967296
+      const upperHalf = target.y < titleAssets.titleCy
+      const common = {
+        cellPlan: planned,
+        target: [target.x, target.y],
+        edge: target.edge,
+        nx: target.nx,
+        jitter: hash,
+        arcDir: hash2 < 0.68 ? 1 : -1,
+        arcAmp: 0.45 + hash * 0.95,
+        phase: hash2 * Math.PI * 2,
+        exitVx: -(65 + hash * 175),
+        // 流浪地球从中轴撞过，字母上下两半粒子顺势向上下分流掀飞
+        exitVy: (upperHalf ? -1 : 1) * (36 + hash2 * 118),
+      }
+      if (n < exact.length) {
+        // 前 919 个正是 canvas 地球上的字符点 → 交接零接缝
+        finaleSeeds.push(Object.assign(common, {
+          dot: exact[n],
+          cell: (exact[n] * 37) % 256,
+          extra: false,
+        }))
+      } else {
+        const lat = (Math.random() - 0.5) * Math.PI
+        const lon = Math.random() * Math.PI * 2
+        finaleSeeds.push(Object.assign(common, {
+          lat,
+          lon,
+          cell: (n * 53) % 256,
+          extra: true,
+        }))
+      }
+    }
+    // 远景微尘粒子：给深空留白补一点电影纵深呼吸感
+    finaleDust = []
+    for (let i = 0; i < 64; i += 1) {
+      finaleDust.push({
+        x: Math.random(),
+        y: Math.random(),
+        vx: (Math.random() - 0.35) * 18,
+        vy: -(8 + Math.random() * 22),
+        size: 4.5 + Math.random() * 3.5,
+        alpha: 0.05 + Math.random() * 0.13,
+        cell: (i * 41 + 17) % 256,
+        phase: Math.random() * Math.PI * 2,
+      })
+    }
+    // 全屏不规则晶面三角碎片网（18×10×2 = 360 块无缝密铺）：
+    // 外边界严丝合缝锁在 0..w / 0..h，内部顶点随机扰动；颜色精确拟合 .stage 径向暗底。
+    finaleShards = []
+    const w = burstW
+    const h = burstH
+    const COLS = 18
+    const ROWS = 10
+    const cellW = w / COLS
+    const cellH = h / ROWS
+    const pts = []
+    for (let r = 0; r <= ROWS; r += 1) {
+      const row = []
+      for (let c = 0; c <= COLS; c += 1) {
+        const idx = r * (COLS + 1) + c + 17
+        const h1 = ((idx * 2654435761) >>> 0) / 4294967296
+        const h2 = (((idx + 79) * 2246822519) >>> 0) / 4294967296
+        let vx = c * cellW
+        let vy = r * cellH
+        if (c > 0 && c < COLS) vx += (h1 - 0.5) * cellW * 0.68
+        if (r > 0 && r < ROWS) vy += (h2 - 0.5) * cellH * 0.68
+        row.push([vx, vy])
+      }
+      pts.push(row)
+    }
+    const pushTri = (p0, p1, p2, id) => {
+      const mx = (p0[0] + p1[0] + p2[0]) / 3
+      const my = (p0[1] + p1[1] + p2[1]) / 3
+      const nx = mx / Math.max(1, w)
+      const ny = my / Math.max(1, h)
+      const h1 = (((id + 11) * 2654435761) >>> 0) / 4294967296
+      const h2 = (((id + 211) * 2246822519) >>> 0) / 4294967296
+      const h3 = (((id + 503) * 3266489917) >>> 0) / 4294967296
+      // 逐块拟合 .stage 的 radial-gradient(120% 90% at 50% 48%, #0c0f15 0%, #06070a 64%)
+      const dxR = (mx - w * 0.5) / (w * 0.6)
+      const dyR = (my - h * 0.48) / (h * 0.45)
+      const distR = Math.min(1, Math.hypot(dxR, dyR))
+      const mix = Math.pow(1 - distR, 1.55)
+      const cr = Math.round(6 + 6 * mix)
+      const cg = Math.round(7 + 8 * mix)
+      const cb = Math.round(10 + 11 * mix)
+      const shardSign = ny < 0.48 ? -1 : 1
+      finaleShards.push({
+        mx, my, nx, ny,
+        lx0: p0[0] - mx, ly0: p0[1] - my,
+        lx1: p1[0] - mx, ly1: p1[1] - my,
+        lx2: p2[0] - mx, ly2: p2[1] - my,
+        fill: `rgb(${cr},${cg},${cb})`,
+        vx: -(78 + h1 * 195),
+        vy: shardSign * (42 + h2 * 135) + (ny - 0.48) * 65,
+        rot: (h3 - 0.5) * 2.6,
+        flip: (h2 > 0.5 ? 1 : -1) * (1.25 + h1 * 2.4),
+        jitter: h1,
+        phase: h3 * Math.PI * 2,
+        cell: (id * 47 + 19) % 256,
+        cell2: (id * 73 + 101) % 256,
+        sparkVx: -(105 + h2 * 210),
+        sparkVy: shardSign * (48 + h3 * 130),
+      })
+    }
+    let tid = 0
+    for (let r = 0; r < ROWS; r += 1) {
+      for (let c = 0; c < COLS; c += 1) {
+        const tl = pts[r][c]
+        const tr = pts[r][c + 1]
+        const bl = pts[r + 1][c]
+        const br = pts[r + 1][c + 1]
+        if (((r * 7 + c * 13) & 1) === 0) {
+          pushTri(tl, tr, br, tid++)
+          pushTri(tl, br, bl, tid++)
+        } else {
+          pushTri(tl, tr, bl, tid++)
+          pushTri(tr, br, bl, tid++)
+        }
+      }
+    }
+  }
+
+  function startFinale() {
+    resizeBurst()
+    finaleManualT = null
+    finaleDissolveNotified = false
+    resetScreenPeel()
+    // 提前通知父页把外壳与 iframe 底色切透明（此时 #stage 仍是 #06070a 盖满整屏），杜绝破幕首帧的异步 postMessage 竞态！
+    notifyParent('ueg:finale-ready')
+    const rawName = (document.getElementById('idName')?.textContent || '').trim()
+    finaleOpName = rawName !== '' ? rawName : 'OPERATOR'
+    buildTextTargets()
+    buildFinaleSeeds()
+    // 冻结地球此刻的位置：之后布局怎么变都不影响起点，球才是从"原地"出发的
+    const slot0 = document.getElementById('globeSlot').getBoundingClientRect()
+    const validSlot = slot0.width > 20 && slot0.height > 20
+    finaleOrigin = {
+      cx: validSlot ? slot0.left + slot0.width / 2 : burstW / 2,
+      cy: validSlot ? slot0.top + slot0.height / 2 : burstH / 2,
+      r: validSlot ? Math.max(24, slot0.width / 2 - 6) : Math.min(burstW, burstH) * 0.12,
+    }
+    burst.classList.add('on')
+    if (earthVid) {
+      try {
+        earthVid.currentTime = 0
+        const pr = earthVid.play()
+        if (pr && typeof pr.catch === 'function') pr.catch(() => {})
+      } catch { /* 静默回落纯碎片破碎 */ }
+    }
+    finaleStart = performance.now()
+    if (finaleRaf === null) finaleRaf = requestAnimationFrame(finaleLoop)
+  }
+
+  /* 终幕时间轴（毫秒）：移中加速 → 漩涡锁位 → 逐粒子扫光定格 → 流浪地球左推破幕揭出 DSH（总 5570ms） */
+  const FINALE = { move: 760, form: 1240, hold: 1950, scatter: 1620 }
+
+  function drawFinale(now) {
+    bctx.setTransform(burstDpr, 0, 0, burstDpr, 0, 0)
+    const w = burstW
+    const h = burstH
+    bctx.clearRect(0, 0, w, h)
+    if (finaleSeeds === null || titleAssets === null) return
+    const t = finaleManualT !== null ? finaleManualT : (now - finaleStart)
+    const totalMs = FINALE.move + FINALE.form + FINALE.hold + FINALE.scatter
+    const clamp = (v) => (v < 0 ? 0 : v > 1 ? 1 : v)
+    const smooth = (v) => { const x = clamp(v); return x * x * (3 - 2 * x) }
+    const easeInOutCubic = (v) => {
+      const x = clamp(v)
+      return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2
+    }
+    const easeOutQuart = (v) => 1 - Math.pow(1 - clamp(v), 4)
+    const easeOutCubic = (v) => 1 - Math.pow(1 - clamp(v), 3)
+    const easeInCubic = (v) => { const x = clamp(v); return x * x * x }
+
+    const reducedMotion = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    const ta = titleAssets
+    const origin = finaleOrigin ?? { cx: w / 2, cy: h / 2, r: 90 }
+    const move = easeInOutCubic(t / FINALE.move)
+    const cx = origin.cx + (ta.titleCx - origin.cx) * move
+    const cy = origin.cy + (ta.titleCy - origin.cy) * move
+    const R_mid = Math.min(w, h) * 0.215
+    const R = origin.r + (R_mid - origin.r) * move
+
+    // 阶段 2→3 锁位波 & 阶段 4 流浪地球自左向右推出，弓形前缘带动字幕与整屏破碎揭幕！
+    const crysStart = 1520
+    const crysDur = 540
+    const crysP = easeInOutCubic((t - crysStart) / crysDur)
+    const crysX = ta.left - 36 + (ta.width + 96) * crysP
+
+    const dissStart = FINALE.move + FINALE.form + FINALE.hold
+    const dissDur = 1280
+    const dissRaw = clamp((t - dissStart) / dissDur)
+    // 平稳有力的行星推进曲线（先蓄势推入，横扫 WELCOME BACK 时气势拉满，末尾顺势冲出右侧）
+    const dissP = dissRaw < 0.5
+      ? 2 * dissRaw * dissRaw
+      : 1 - Math.pow(-2 * dissRaw + 2, 2) / 2
+
+    // 球体直径与 WELCOME BACK 字幕高度接近（~1.24 × fontSize），完美贴合用户预期体量
+    const earthR = ta.fontSize * 0.62
+    const earthDrawH = earthR / EARTH_VID_RADIUS_H
+    const earthDrawW = earthDrawH * EARTH_VID_ASPECT
+    const earthStartX = -earthR * 1.55
+    const earthEndX = w + earthDrawW * 0.78
+    const earthCx = earthStartX + (earthEndX - earthStartX) * dissP
+    const earthCy = ta.titleCy
+    const cyNorm = earthCy / Math.max(1, h)
+    // 弓形破碎波前：紧贴流浪地球向右推进的前缘弧面
+    const bowNormX = (earthCx + earthR * 0.45) / Math.max(1, w)
+
+    // 阶段 4 启动：在同一帧把 DOM 暗幕撤掉并切透明，由 360 块密铺晶面碎片无缝接管并随行星弓形激波逐块碎裂！
+    if (!reducedMotion && t >= dissStart) {
+      if (!finaleDissolveNotified) {
+        finaleDissolveNotified = true
+        stageEl.style.visibility = 'hidden'
+        if (act2El) act2El.style.visibility = 'hidden'
+        if (window.CinemaSfx) window.CinemaSfx.play('ueg-particle-dissolve', { gain: 0.78 })
+        notifyParent('ueg:dissolve-start')
+        if (ALLOW_SCREEN_PEEL) {
+          document.documentElement.style.background = 'transparent'
+          document.body.style.background = 'transparent'
+        }
+      }
+      if (finaleShards !== null) {
+        const shatterEmbers = []
+        const shatterSparks = []
+        const crackEdges = []
+        for (const sh of finaleShards) {
+          const frontX = bowFrontAt(sh.ny, bowNormX, cyNorm)
+          const past = frontX - (sh.nx + (sh.jitter - 0.5) * 0.068)
+          if (past > 0) continue
+          bctx.fillStyle = sh.fill
+          bctx.beginPath()
+          bctx.moveTo(sh.mx + sh.lx0 * 1.015, sh.my + sh.ly0 * 1.015)
+          bctx.lineTo(sh.mx + sh.lx1 * 1.015, sh.my + sh.ly1 * 1.015)
+          bctx.lineTo(sh.mx + sh.lx2 * 1.015, sh.my + sh.ly2 * 1.015)
+          bctx.closePath()
+          bctx.fill()
+          const crackP = clamp((past + 0.16) / 0.16)
+          if (crackP > 0.02) crackEdges.push(sh, crackP)
+        }
+        if (crackEdges.length > 0) {
+          bctx.save()
+          bctx.lineJoin = 'round'
+          for (let i = 0; i < crackEdges.length; i += 2) {
+            const sh = crackEdges[i]
+            const cp = crackEdges[i + 1]
+            const ca = Math.pow(cp, 1.5)
+            bctx.beginPath()
+            bctx.moveTo(sh.mx + sh.lx0, sh.my + sh.ly0)
+            bctx.lineTo(sh.mx + sh.lx1, sh.my + sh.ly1)
+            bctx.lineTo(sh.mx + sh.lx2, sh.my + sh.ly2)
+            bctx.closePath()
+            bctx.strokeStyle = `rgba(96,192,255,${(0.32 * ca).toFixed(3)})`
+            bctx.lineWidth = 2.6 * ca
+            bctx.stroke()
+            bctx.strokeStyle = `rgba(226,246,255,${(0.78 * ca).toFixed(3)})`
+            bctx.lineWidth = 0.85
+            bctx.stroke()
+          }
+          bctx.restore()
+        }
+        for (const sh of finaleShards) {
+          const frontX = bowFrontAt(sh.ny, bowNormX, cyNorm)
+          const past = frontX - (sh.nx + (sh.jitter - 0.5) * 0.068)
+          if (past <= 0) continue
+          const s = clamp((past / 0.38) + (t > dissStart + dissDur ? (t - (dissStart + dissDur)) / 320 : 0))
+          if (s >= 1) continue
+          const tx = sh.vx * Math.pow(s, 1.32)
+          const ty = sh.vy * Math.pow(s, 1.18)
+          const scaleX = Math.max(0.08, 1 - s * 0.72)
+          const flipCos = Math.cos(sh.flip * s)
+          const scaleY = (1 - s * 0.58) * (flipCos >= 0 ? Math.max(0.08, flipCos) : Math.min(-0.08, flipCos))
+          const alpha = Math.pow(1 - s, 1.35)
+          const glint = Math.abs(Math.sin(sh.flip * s)) * (1 - s * 0.65)
+          bctx.save()
+          bctx.translate(sh.mx + tx, sh.my + ty)
+          bctx.rotate(sh.rot * s)
+          bctx.scale(scaleX, scaleY)
+          bctx.globalAlpha = alpha
+          bctx.fillStyle = sh.fill
+          bctx.beginPath()
+          bctx.moveTo(sh.lx0, sh.ly0)
+          bctx.lineTo(sh.lx1, sh.ly1)
+          bctx.lineTo(sh.lx2, sh.ly2)
+          bctx.closePath()
+          bctx.fill()
+          if (glint > 0.08) {
+            bctx.fillStyle = `rgba(110,204,255,${(0.26 * glint).toFixed(3)})`
+            bctx.fill()
+          }
+          bctx.strokeStyle = `rgba(166,226,255,${(0.32 + 0.55 * glint).toFixed(3)})`
+          bctx.lineWidth = 0.95
+          bctx.stroke()
+          bctx.restore()
+
+          if (s < 0.85) {
+            const es = clamp(s * 1.15)
+            const ex = sh.mx + sh.sparkVx * Math.pow(es, 1.15)
+            const ey = sh.my + sh.sparkVy * Math.pow(es, 1.05) + Math.sin(es * 5 + sh.phase) * 12 * es
+            const ea = Math.sin(Math.min(1, es * 4) * Math.PI * 0.5) * Math.pow(1 - es, 1.5)
+            if (ea > 0.02) {
+              shatterEmbers.push(ex, ey, sh.cell, ea, 5.2 + sh.jitter * 3.4)
+              if (sh.jitter > 0.30) {
+                shatterSparks.push(
+                  sh.mx + sh.lx1 * 0.6 + sh.vx * Math.pow(es, 1.25) * 1.18,
+                  sh.my + sh.ly1 * 0.6 + sh.vy * Math.pow(es, 1.15) * 1.12,
+                  ea * 0.92,
+                )
+              }
+            }
+          }
+        }
+        for (let i = 0; i < shatterEmbers.length; i += 5) {
+          const ex = shatterEmbers[i]
+          const ey = shatterEmbers[i + 1]
+          const cell = shatterEmbers[i + 2]
+          const ea = shatterEmbers[i + 3]
+          const gsz = shatterEmbers[i + 4]
+          const gx = (cell % GLYPH_COLS) * CELL
+          const gy = Math.floor(cell / GLYPH_COLS) * CELL
+          bctx.globalAlpha = ea * 0.45
+          bctx.drawImage(atlasGlow, gx, gy, CELL, CELL, ex - gsz / 2, ey - gsz / 2, gsz, gsz)
+          bctx.globalAlpha = ea * 0.85
+          bctx.drawImage(atlas, gx, gy, CELL, CELL, ex - gsz / 2, ey - gsz / 2, gsz, gsz)
+        }
+        bctx.globalAlpha = 1
+        for (let i = 0; i < shatterSparks.length; i += 3) {
+          bctx.fillStyle = `rgba(175,232,255,${shatterSparks[i + 2].toFixed(3)})`
+          bctx.fillRect(shatterSparks[i] - 1.1, shatterSparks[i + 1] - 1.1, 2.2, 2.2)
+        }
+      }
+    } else if (finaleManualT !== null) {
+      finaleDissolveNotified = false
+      resetScreenPeel()
+    }
+
+    // 居中椭圆变形宽银幕光晕底托（阶段 4 按同一弓形破碎断层裁切，绝不悬在碎洞之上）
+    const auraIn = smooth((t - 180) / 800)
+    const auraOut = 1 - smooth((t - (dissStart + dissDur - 140)) / 360)
+    const auraA = auraIn * auraOut
+    if (auraA > 0.005 && (!reducedMotion ? bowNormX < 1.25 : true)) {
+      bctx.save()
+      if (!reducedMotion && t >= dissStart) clipIntactRight(bctx, bowNormX, cyNorm, w, h)
+      bctx.translate(ta.titleCx, ta.titleCy)
+      bctx.scale(1.85, 0.72)
+      const rad = Math.max(ta.width * 0.42, Math.min(w, h) * 0.42)
+      const bgGlow = bctx.createRadialGradient(0, 0, 12, 0, 0, rad)
+      bgGlow.addColorStop(0, `rgba(186,216,250,${(0.068 * auraA).toFixed(4)})`)
+      bgGlow.addColorStop(0.52, `rgba(150,186,230,${(0.024 * auraA).toFixed(4)})`)
+      bgGlow.addColorStop(1, 'rgba(6,7,10,0)')
+      bctx.fillStyle = bgGlow
+      bctx.fillRect(-rad, -rad, rad * 2, rad * 2)
+      bctx.restore()
+    }
+
+    // 远景微尘层（非减少动画模式；阶段 4 同样只在未破碎区可见）
+    if (!reducedMotion && finaleDust !== null && t > FINALE.move * 0.6 && bowNormX < 1.25) {
+      const dustEnv = smooth((t - FINALE.move * 0.6) / 600) * (1 - smooth((t - (dissStart + dissDur - 180)) / 360))
+      if (dustEnv > 0.01) {
+        const dtSec = Math.max(0, (t - FINALE.move * 0.6) / 1000)
+        bctx.save()
+        if (t >= dissStart) clipIntactRight(bctx, bowNormX, cyNorm, w, h)
+        for (const d of finaleDust) {
+          const dx = ((d.x * w + d.vx * dtSec) % w + w) % w
+          const dy = ((d.y * h + d.vy * dtSec) % h + h) % h
+          const twinkle = 0.65 + 0.35 * Math.sin(dtSec * 2.2 + d.phase)
+          const sx = (d.cell % GLYPH_COLS) * CELL
+          const sy = Math.floor(d.cell / GLYPH_COLS) * CELL
+          bctx.globalAlpha = d.alpha * dustEnv * twinkle
+          bctx.drawImage(atlas, sx, sy, CELL, CELL, dx - d.size / 2, dy - d.size / 2, d.size, d.size)
+        }
+        bctx.globalAlpha = 1
+        bctx.restore()
+      }
+    }
+
+    // 阶段 1：球体轨道标尺 + 壳体膜（移中时亮起，760ms 爆发瞬间扩张消散）
+    const baseTheta = (Math.max(0, (finaleManualT !== null ? finaleStart + t : now) - clock0 - GLOBE_START) * DEG_PER_MS * Math.PI) / 180
+    const spinBoost = Math.pow(clamp(t / (FINALE.move + 420)), 2.2) * 0.92
+    const theta = baseTheta + spinBoost
+
+    if (!reducedMotion && t < FINALE.move + 820) {
+      const shellA = 1 - smooth((t - (FINALE.move - 90)) / 300)
+      if (shellA > 0.005) {
+        bctx.save()
+        bctx.globalAlpha = shellA
+        const shade = bctx.createRadialGradient(cx - R * 0.35, cy - R * 0.35, R * 0.1, cx, cy, R)
+        shade.addColorStop(0, 'rgba(238,243,248,.10)')
+        shade.addColorStop(1, 'rgba(238,243,248,.012)')
+        bctx.beginPath(); bctx.arc(cx, cy, R, 0, Math.PI * 2)
+        bctx.fillStyle = shade; bctx.fill()
+        bctx.beginPath(); bctx.arc(cx, cy, R, 0, Math.PI * 2)
+        bctx.strokeStyle = 'rgba(238,243,248,.22)'; bctx.lineWidth = 1; bctx.stroke()
+        bctx.restore()
+      }
+      // 轨道瞄准双环 + 十字刻度：随地球移中出现，爆发瞬间外扩消散
+      const retIn = smooth((t - 120) / 420)
+      const retOut = 1 - smooth((t - FINALE.move) / 420)
+      const retA = retIn * retOut
+      if (retA > 0.005) {
+        const retExpand = 1 + easeOutQuart((t - FINALE.move) / 460) * 0.55
+        bctx.save()
+        bctx.translate(cx, cy)
+        bctx.strokeStyle = `rgba(218,236,255,${(0.24 * retA).toFixed(3)})`
+        bctx.lineWidth = 1
+        bctx.beginPath()
+        bctx.arc(0, 0, R * 1.07 * retExpand, 0, Math.PI * 2)
+        bctx.stroke()
+
+        bctx.save()
+        bctx.rotate(t * 0.00055)
+        bctx.setLineDash([3, 10])
+        bctx.strokeStyle = `rgba(218,236,255,${(0.32 * retA).toFixed(3)})`
+        bctx.beginPath()
+        bctx.arc(0, 0, R * 1.22 * retExpand, 0, Math.PI * 2)
+        bctx.stroke()
+        bctx.restore()
+
+        const tickR0 = R * 1.14 * retExpand
+        const tickR1 = R * 1.29 * retExpand
+        bctx.strokeStyle = `rgba(238,246,255,${(0.45 * retA).toFixed(3)})`
+        bctx.lineWidth = 1
+        bctx.beginPath()
+        for (let k = 0; k < 4; k += 1) {
+          const ang = (k * Math.PI) / 2
+          bctx.moveTo(Math.cos(ang) * tickR0, Math.sin(ang) * tickR0)
+          bctx.lineTo(Math.cos(ang) * tickR1, Math.sin(ang) * tickR1)
+        }
+        bctx.stroke()
+        bctx.restore()
+      }
+      // 阶段 2 起点（760ms）：单道细光冲击波 + 横向光学闪耀线
+      if (t >= FINALE.move && t < FINALE.move + 820) {
+        const swP = (t - FINALE.move) / 800
+        const swE = easeOutQuart(swP)
+        const swA = Math.pow(1 - clamp(swP), 1.6)
+        const swR = R_mid * (1.02 + swE * 2.45)
+        bctx.save()
+        bctx.strokeStyle = `rgba(220,238,255,${(0.46 * swA).toFixed(3)})`
+        bctx.lineWidth = Math.max(0.6, 2.0 * (1 - swE * 0.65))
+        bctx.beginPath()
+        bctx.arc(ta.titleCx, ta.titleCy, swR, 0, Math.PI * 2)
+        bctx.stroke()
+
+        const beamP = clamp((t - FINALE.move) / 640)
+        const beamW = Math.max(w * 0.88, ta.width * 1.22) * easeOutQuart(beamP)
+        const beamA = Math.sin(beamP * Math.PI) * 0.48
+        if (beamA > 0.01) {
+          const lg = bctx.createLinearGradient(ta.titleCx - beamW / 2, 0, ta.titleCx + beamW / 2, 0)
+          lg.addColorStop(0, 'rgba(218,236,255,0)')
+          lg.addColorStop(0.5, `rgba(238,247,255,${beamA.toFixed(3)})`)
+          lg.addColorStop(1, 'rgba(218,236,255,0)')
+          bctx.fillStyle = lg
+          bctx.fillRect(ta.titleCx - beamW / 2, ta.titleCy - 0.8, beamW, 1.6)
+        }
+        bctx.restore()
+      }
+    }
+
+    // 电影感轻微推镜缩放（定格期不僵硬）
+    const zoom = reducedMotion ? 1 : (1 + 0.02 * Math.sin(clamp((t - 1650) / (totalMs - 1650)) * Math.PI * 0.5))
+
+    // 底层纯光学星光滑晕（绝不画纯白实心笔画，阶段 4 沿弓形断层同步消退）
+    const haloVisible = reducedMotion
+      ? (t > 200 && t < totalMs - 120)
+      : (t > crysStart && bowNormX < 1.25)
+
+    if (haloVisible) {
+      const haloAlpha = reducedMotion
+        ? smooth((t - 200) / 420) * (1 - smooth((t - (totalMs - 540)) / 420))
+        : smooth((t - crysStart) / 320)
+      const breathe = 0.92 + 0.08 * Math.sin(t * 0.0024)
+      bctx.save()
+      if (!reducedMotion && t >= dissStart) {
+        clipIntactRight(bctx, bowNormX, cyNorm, w, h)
+      }
+      bctx.translate(ta.titleCx, ta.titleCy)
+      bctx.scale(zoom, zoom)
+      bctx.translate(-ta.titleCx, -ta.titleCy)
+
+      if (!reducedMotion && crysP < 1) {
+        bctx.beginPath()
+        bctx.rect(0, 0, crysX, h)
+        bctx.clip()
+      }
+
+      bctx.globalAlpha = haloAlpha * 0.72 * breathe
+      bctx.drawImage(ta.bloom, ta.boxX, ta.boxY, ta.boxW, ta.boxH)
+      bctx.restore()
+
+      // 阶段 2→3 锁位前沿的垂直电离光丝
+      if (!reducedMotion && crysP > 0.02 && crysP < 0.97) {
+        const fa = Math.sin(crysP * Math.PI) * 0.76
+        const fh = ta.fontSize * 1.38
+        const fg = bctx.createLinearGradient(0, ta.titleCy - fh / 2, 0, ta.titleCy + fh / 2)
+        fg.addColorStop(0, 'rgba(220,238,255,0)')
+        fg.addColorStop(0.25, `rgba(228,242,255,${(fa * 0.75).toFixed(3)})`)
+        fg.addColorStop(0.5, `rgba(255,255,255,${fa.toFixed(3)})`)
+        fg.addColorStop(0.75, `rgba(228,242,255,${(fa * 0.75).toFixed(3)})`)
+        fg.addColorStop(1, 'rgba(220,238,255,0)')
+        bctx.save()
+        bctx.translate(ta.titleCx, ta.titleCy)
+        bctx.scale(zoom, zoom)
+        bctx.translate(-ta.titleCx, -ta.titleCy)
+        bctx.fillStyle = fg
+        bctx.fillRect(crysX - 1, ta.titleCy - fh / 2, 2, fh)
+        bctx.globalAlpha = 0.24
+        bctx.fillRect(crysX - 7, ta.titleCy - fh * 0.44, 14, fh * 0.88)
+        bctx.restore()
+      }
+    }
+
+    // 阶段 3 锁定瞬间（1960–2480ms）：极细水平光学闪耀
+    if (!reducedMotion && t >= 1960 && t <= 2520) {
+      const gp = (t - 1960) / 560
+      const ga = Math.pow(1 - clamp(gp), 1.9) * Math.min(1, gp * 7) * 0.56
+      const gw = ta.width * (0.65 + 0.55 * easeOutQuart(gp))
+      if (ga > 0.008) {
+        const fg = bctx.createLinearGradient(ta.titleCx - gw / 2, 0, ta.titleCx + gw / 2, 0)
+        fg.addColorStop(0, 'rgba(218,236,255,0)')
+        fg.addColorStop(0.5, `rgba(248,252,255,${ga.toFixed(3)})`)
+        fg.addColorStop(1, 'rgba(218,236,255,0)')
+        bctx.fillStyle = fg
+        bctx.fillRect(ta.titleCx - gw / 2, ta.titleCy - 0.75, gw, 1.5)
+      }
+    }
+
+    // 阶段 3 自由悬浮顶栏标识 + 底部操作员遥测解码（无框线，阶段 4 同步随弓形断层瓦解）
+    const metaIn = reducedMotion ? smooth((t - 280) / 380) : smooth((t - 1880) / 440)
+    const metaOut = reducedMotion ? (1 - smooth((t - (totalMs - 520)) / 400)) : 1
+    const metaFade = metaIn * metaOut
+    if (metaFade > 0.01 && (!reducedMotion ? bowNormX < 1.25 : true)) {
+      bctx.save()
+      if (!reducedMotion && t >= dissStart) clipIntactRight(bctx, bowNormX, cyNorm, w, h)
+      bctx.translate(ta.titleCx, ta.titleCy)
+      bctx.scale(zoom, zoom)
+      bctx.translate(-ta.titleCx, -ta.titleCy)
+
+      const ySlide = reducedMotion ? 0 : (1 - easeOutCubic((t - 1880) / 480)) * 7
+      const yTopMeta = ta.titleCy - ta.fontSize * 0.74
+      const yBotMeta = ta.titleCy + ta.fontSize * 0.76
+      bctx.font = '600 10.5px "JetBrains Mono", "Cascadia Mono", Consolas, monospace'
+      bctx.fillStyle = `rgba(222,232,244,${(0.46 * metaFade).toFixed(3)})`
+      drawTrackedText(bctx, 'UEG // 550W (MOSS) IDENTITY VERIFIED', ta.titleCx, yTopMeta - ySlide, 4.2, 6, false)
+
+      // 底部操作员欢迎遥测（逐字解码，无框线自由悬浮）
+      const fullTele = `ACCESS GRANTED  ·  ${finaleOpName}`
+      const decodeP = reducedMotion ? 1 : clamp((t - 1960) / 620)
+      const lockedN = Math.floor(decodeP * fullTele.length)
+      let shown = ''
+      const tickBucket = Math.floor(t / 55)
+      for (let i = 0; i < fullTele.length; i += 1) {
+        const ch = fullTele[i]
+        if (i < lockedN || ch === ' ' || ch === '·') shown += ch
+        else if (i < lockedN + 4) shown += FINALE_NOISE[(i * 7 + tickBucket * 5) % FINALE_NOISE.length]
+        else shown += ' '
+      }
+      bctx.font = '500 13px "JetBrains Mono", "Cascadia Mono", "Noto Sans SC", "Segoe UI", sans-serif'
+      const teleW = bctx.measureText(fullTele).width
+      const dotGap = 14
+      const blockW = dotGap + teleW
+      const blockLeft = ta.titleCx - blockW / 2
+      const teleY = yBotMeta + ySlide
+      const dotX = blockLeft + 2.5
+      bctx.fillStyle = `rgba(218,236,255,${(0.32 * metaFade).toFixed(3)})`
+      bctx.beginPath(); bctx.arc(dotX, teleY, 5.2, 0, Math.PI * 2); bctx.fill()
+      bctx.fillStyle = `rgba(244,249,255,${(0.92 * metaFade).toFixed(3)})`
+      bctx.beginPath(); bctx.arc(dotX, teleY, 2.3, 0, Math.PI * 2); bctx.fill()
+
+      bctx.textAlign = 'left'
+      bctx.textBaseline = 'middle'
+      bctx.fillStyle = `rgba(238,244,252,${(0.84 * metaFade).toFixed(3)})`
+      bctx.fillText(shown, blockLeft + dotGap, teleY)
+      bctx.restore()
+    }
+
+    // 粒子系统：
+    //   - 减少动画模式：静态清晰全息粒子矩阵直接淡入淡出（绝不飞散）
+    //   - 正常模式：阶段 1 旋转球体 → 阶段 2 切向弧线 + 拖尾 → 阶段 3 清晰全息粒子字阵 + 逐粒子斜向光扫 → 阶段 4 电离余烬
+    if (reducedMotion) {
+      const rmAlpha = smooth((t - 200) / 420) * (1 - smooth((t - (totalMs - 540)) / 420))
+      if (rmAlpha > 0.01) {
+        const edgeSz = Math.max(6.8, Math.min(10.5, ta.fontSize * 0.062))
+        const innerSz = Math.max(5.0, Math.min(7.8, ta.fontSize * 0.046))
+        for (const seed of finaleSeeds) {
+          const x = seed.target[0]
+          const y = seed.target[1]
+          const glyphSize = seed.edge ? edgeSz : innerSz
+          const half = glyphSize / 2
+          const alpha = (seed.edge ? 0.92 : 0.56) * rmAlpha
+          const cell = seed.cellPlan ?? seed.cell
+          const sx = (cell % GLYPH_COLS) * CELL
+          const sy = Math.floor(cell / GLYPH_COLS) * CELL
+          if (seed.edge) {
+            bctx.globalAlpha = alpha * 0.48
+            bctx.drawImage(atlasGlow, sx, sy, CELL, CELL, x - half, y - half, glyphSize, glyphSize)
+          }
+          bctx.globalAlpha = alpha
+          bctx.drawImage(atlas, sx, sy, CELL, CELL, x - half, y - half, glyphSize, glyphSize)
+        }
+        bctx.globalAlpha = 1
+      }
+    } else {
+      const streaks = []
+      const R_scale = R / 138
+      // 阶段 3 斜向扫光波前：1920–2860ms，斜掠过纯粒子字阵点亮逐个字符
+      const sweepActive = t >= 1920 && t <= 2860
+      const sweepP = sweepActive ? easeInOutCubic((t - 1920) / 940) : -1
+      const sweepX = ta.left - 120 + (ta.width + 240) * sweepP
+      const sweepEnv = sweepActive ? Math.sin(clamp((t - 1920) / 940) * Math.PI) : 0
+      const codeTick = Math.floor(t / 95)
+      const holdFloatOn = clamp((t - 1800) / 500) * (1 - clamp((t - dissStart) / 300))
+
+      for (const seed of finaleSeeds) {
+        const born = seed.extra ? smooth((t - (FINALE.move - 90)) / 360) : 1
+        if (born <= 0) continue
+        const lat = seed.lat ?? (dots[seed.dot] ?? [0, 0])[0]
+        const lon = seed.lon ?? (dots[seed.dot] ?? [0, 0])[1]
+        const facing = Math.cos(lon + theta)
+        const sphereX = cx + Math.sin(lon + theta) * Math.cos(lat) * R
+        const sphereY = cy - Math.sin(lat) * R
+
+        // 左至右波次起飞
+        const tStart = FINALE.move + seed.nx * 230 + seed.jitter * 115
+        const tDur = 860
+        const pFly = clamp((t - tStart) / tDur)
+        const u = easeOutQuart(pFly)
+
+        // 背面点在球体阶段淡化（跟 drawGlobe 保持一致），爆发后全部亮起参与成字
+        if (u <= 0.001 && facing <= 0) {
+          if (move < 0.25) continue
+        }
+
+        // 定格期赋予极轻的全息悬浮微颤（±0.7px），让纯粒子字阵像活体星云一样呼吸
+        const hoverX = holdFloatOn > 0 ? Math.sin(t * 0.0021 + seed.phase) * 0.65 * holdFloatOn : 0
+        const hoverY = holdFloatOn > 0 ? Math.cos(t * 0.0017 + seed.phase * 1.3) * 0.65 * holdFloatOn : 0
+        const tx = ta.titleCx + (seed.target[0] - ta.titleCx) * zoom + hoverX
+        const ty = ta.titleCy + (seed.target[1] - ta.titleCy) * zoom + hoverY
+
+        let x = sphereX
+        let y = sphereY
+        if (u > 0) {
+          const dx = tx - sphereX
+          const dy = ty - sphereY
+          const dist = Math.hypot(dx, dy) || 1
+          const perpX = -dy / dist
+          const perpY = dx / dist
+          const arc = Math.min(210, dist * 0.34) * seed.arcDir * seed.arcAmp
+          const ctrlX = (sphereX + tx) * 0.5 + perpX * arc + facing * R * 0.22
+          const ctrlY = (sphereY + ty) * 0.5 + perpY * arc - Math.sin(lat) * R * 0.14
+          const inv = 1 - u
+          x = inv * inv * sphereX + 2 * inv * u * ctrlX + u * u * tx
+          y = inv * inv * sphereY + 2 * inv * u * ctrlY + u * u * ty
+
+          // 飞行中高速轮廓粒子收集速度拖尾
+          if (seed.edge && u > 0.05 && u < 0.88) {
+            const uPrev = Math.max(0, u - 0.075)
+            const invP = 1 - uPrev
+            const px = invP * invP * sphereX + 2 * invP * uPrev * ctrlX + uPrev * uPrev * tx
+            const py = invP * invP * sphereY + 2 * invP * uPrev * ctrlY + uPrev * uPrev * ty
+            streaks.push(px, py, x, y)
+          }
+        }
+
+        // 阶段 4：与流浪地球弓形激波前沿严格同步（行星前缘撞到哪列字，哪列字就向上下分流爆碎！）
+        const pNormX = seed.target[0] / Math.max(1, w)
+        const pNormY = seed.target[1] / Math.max(1, h)
+        const pFront = bowFrontAt(pNormY, bowNormX, cyNorm)
+        const pastF = pFront - (pNormX + (seed.jitter - 0.5) * 0.055)
+        const dOut = (t >= dissStart && pastF > 0)
+          ? clamp((pastF / 0.36) + (t > dissStart + dissDur ? (t - (dissStart + dissDur)) / 320 : 0))
+          : 0
+        if (dOut > 0) {
+          const ex = seed.exitVx * Math.pow(dOut, 1.15)
+          const ey = seed.exitVy * Math.pow(dOut, 1.05) + Math.sin(dOut * 5.2 + seed.phase) * 13 * dOut
+          const prevD = Math.max(0, dOut - 0.11)
+          const pex = seed.exitVx * Math.pow(prevD, 1.15)
+          const pey = seed.exitVy * Math.pow(prevD, 1.05) + Math.sin(prevD * 5.2 + seed.phase) * 13 * prevD
+          if (seed.edge && dOut < 0.85) streaks.push(x + pex, y + pey, x + ex, y + ey)
+          x += ex
+          y += ey
+        }
+
+        // 光丝锁位脉冲 + 斜向扫光高光
+        let lockFlash = 0
+        if (crysP > 0.01 && crysP < 0.99 && u > 0.55) {
+          const dLock = (seed.target[0] - crysX) / 40
+          lockFlash = Math.exp(-dLock * dLock) * Math.sin(crysP * Math.PI)
+        }
+        let sweepGlint = 0
+        if (sweepActive && dOut <= 0 && u > 0.85) {
+          const diag = (x - (sweepX - (y - ta.titleCy) * 0.38)) / 78
+          sweepGlint = Math.exp(-diag * diag) * sweepEnv
+        }
+
+        const baseGlobeSize = (6 + 3 * Math.max(0, facing)) * R_scale
+        const flightBump = Math.sin(u * Math.PI) * 3.1
+        const edgeSz = Math.max(6.8, Math.min(10.5, ta.fontSize * 0.062))
+        const innerSz = Math.max(5.0, Math.min(7.8, ta.fontSize * 0.046))
+        const settledSize = seed.edge ? edgeSz : innerSz
+        let glyphSize = baseGlobeSize * (1 - u) + settledSize * u + flightBump + lockFlash * 2.0 + sweepGlint * 2.2
+        if (dOut > 0) glyphSize += Math.sin(dOut * Math.PI) * 2.4
+
+        let alpha
+        if (u <= 0.001) {
+          const backSide = facing <= 0 ? (0.14 * move) : (0.3 + 0.65 * facing)
+          alpha = backSide * born
+        } else if (dOut <= 0) {
+          const shimmer = 0.88 + 0.12 * Math.sin(t * 0.0034 + seed.phase)
+          const holdBase = seed.edge ? (0.88 * shimmer) : (0.52 * shimmer)
+          const flyAlpha = 0.60 + 0.36 * Math.sin(u * Math.PI * 0.85)
+          alpha = Math.min(1, (flyAlpha * (1 - u) + holdBase * u + lockFlash * 0.36 + sweepGlint * 0.52) * born)
+        } else {
+          const ignite = Math.sin(Math.min(1, dOut * 3.6) * Math.PI * 0.5)
+          const fadeOut = Math.pow(1 - dOut, 1.45)
+          alpha = (0.32 + 0.68 * ignite) * fadeOut * (seed.edge ? 1 : 0.78)
+        }
+        if (alpha <= 0.014) continue
+
+        let cell = u > 0.18 ? (seed.cellPlan ?? seed.cell) : seed.cell
+        if (sweepGlint > 0.5 || (u >= 1 && dOut <= 0 && seed.jitter > 0.93 && ((codeTick + Math.floor(seed.phase * 7)) % 5 === 0))) {
+          cell = (cell + codeTick * 13) & 255
+        }
+        const sx = (cell % GLYPH_COLS) * CELL
+        const sy = Math.floor(cell / GLYPH_COLS) * CELL
+        const half = glyphSize / 2
+        if (seed.edge || sweepGlint > 0.18 || lockFlash > 0.2) {
+          bctx.globalAlpha = Math.min(1, alpha * (0.48 + 0.38 * sweepGlint + 0.28 * lockFlash))
+          bctx.drawImage(atlasGlow, sx, sy, CELL, CELL, x - half, y - half, glyphSize, glyphSize)
+        }
+        bctx.globalAlpha = alpha
+        bctx.drawImage(atlas, sx, sy, CELL, CELL, x - half, y - half, glyphSize, glyphSize)
+      }
+
+      // 批量画高速飞散/余烬速度线
+      if (streaks.length > 0) {
+        bctx.strokeStyle = 'rgba(182,228,255,.34)'
+        bctx.lineWidth = 1.05
+        bctx.lineCap = 'round'
+        bctx.beginPath()
+        for (let i = 0; i < streaks.length; i += 4) {
+          bctx.moveTo(streaks[i], streaks[i + 1])
+          bctx.lineTo(streaks[i + 2], streaks[i + 3])
+        }
+        bctx.stroke()
+      }
+
+      // 阶段 4 主角层：叠画 Blender 渲染的透明通道流浪地球（VP9 Alpha）
+      if (t >= dissStart && earthVid && earthVid.readyState >= 2) {
+        const dxVid = earthCx - earthDrawW * EARTH_VID_ANCHOR_X
+        const dyVid = earthCy - earthDrawH * 0.5
+        if (dxVid < w + 40 && dxVid + earthDrawW > -40) {
+          const impactX = earthCx + earthR * 0.78
+          const ig = bctx.createRadialGradient(impactX, earthCy, 4, impactX, earthCy, earthR * 1.15)
+          ig.addColorStop(0, 'rgba(165,232,255,.26)')
+          ig.addColorStop(0.45, 'rgba(72,175,255,.10)')
+          ig.addColorStop(1, 'rgba(20,90,220,0)')
+          bctx.fillStyle = ig
+          bctx.beginPath()
+          bctx.arc(impactX, earthCy, earthR * 1.15, 0, Math.PI * 2)
+          bctx.fill()
+
+          bctx.globalAlpha = 1
+          bctx.drawImage(earthVid, dxVid, dyVid, earthDrawW, earthDrawH)
+        }
+      }
+      bctx.globalAlpha = 1
+    }
+  }
+
+  function finaleLoop() {
+    finaleRaf = requestAnimationFrame(finaleLoop)
+    drawFinale(performance.now())
+  }
+
+  /** 预览/逐帧验收用：把终幕定格在任意毫秒（如 seekFinale(2300) 看高光扫频帧）。 */
+  window.seekFinale = function (ms) {
+    if (finaleRaf !== null) { cancelAnimationFrame(finaleRaf); finaleRaf = null }
+    if (burstRaf !== null) { cancelAnimationFrame(burstRaf); burstRaf = null }
+    document.getElementById('globeLayer').style.opacity = '0'
+    act2.classList.add('on')
+    const colL = document.querySelector('.colL')
+    const colR = document.querySelector('.colR')
+    if (colL) colL.style.visibility = 'hidden'
+    if (colR) colR.style.visibility = 'hidden'
+    for (const el of document.querySelectorAll('.globePos2 > *:not(.ball)')) el.style.visibility = 'hidden'
+    veil.style.opacity = '0'
+    resizeBurst()
+    const rawName = (document.getElementById('idName')?.textContent || '').trim()
+    finaleOpName = rawName !== '' ? rawName : 'OPERATOR'
+    if (titleAssets === null || textTargets === null) buildTextTargets()
+    if (finaleSeeds === null) buildFinaleSeeds()
+    if (finaleOrigin === null) {
+      const slot0 = document.getElementById('globeSlot').getBoundingClientRect()
+      const validSlot = slot0.width > 20 && slot0.height > 20
+      finaleOrigin = {
+        cx: validSlot ? slot0.left + slot0.width / 2 : burstW * 0.84,
+        cy: validSlot ? slot0.top + slot0.height / 2 : burstH * 0.48,
+        r: validSlot ? Math.max(24, slot0.width / 2 - 6) : 84,
+      }
+    }
+    burst.classList.add('on')
+    finaleManualT = Math.max(0, Number(ms) || 0)
+    finaleStart = performance.now() - finaleManualT
+    if (earthVid && earthVid.readyState >= 1 && earthVid.paused) {
+      const dissStart0 = FINALE.move + FINALE.form + FINALE.hold
+      const dur = earthVid.duration && Number.isFinite(earthVid.duration) ? earthVid.duration : 1.6
+      if (finaleManualT >= dissStart0) {
+        const want = ((finaleManualT - dissStart0) / 1000) % dur
+        if (Math.abs(earthVid.currentTime - want) > 0.03) {
+          try { earthVid.currentTime = want } catch { /* 忽略 seek 异常 */ }
+        }
+      }
+    }
+    drawFinale(performance.now())
+  }
+
+  const originalPlay = play
+  play = function () {
+    originalPlay()
+    clock0 = performance.now()
+    if (rafId !== null) cancelAnimationFrame(rafId)
+    globeLoop()
+  }
+  const originalSeek = seekTo
+  seekTo = function (ms) {
+    originalSeek(ms)
+    if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null }
+    drawGlobe(ms)
+  }
+  window.seekTo = seekTo
+  window.replay = play
+
+  /* 页面一加载就先画一帧并启动循环 —— 不依赖时间轴的播放状态，
+     保证任何时刻（包括刚打开、还没到 1980ms）画布上都已经有地球。
+     "何时出现"仍由 CSS 的 l-appear 在 1980ms 控制，与按钮同步。 */
+  clock0 = performance.now()
+  globeLoop()
+  /* ── 配音引擎：MiMo 合成中/英双语 × 女/男双音色（?voice=female|male&lang=en|zh）──
+     设计原则：**动画决定画面**，配音预加载跟拍，绝不反过来卡画面；
+     文件缺失或播放异常时自动回落系统 TTS，自动播放策略拦截则在首次交互补播；
+     每次人声起止通过 postMessage 通知父页，让 UEG 背景音乐平滑闪避（duck）绝不撞声。 */
+  const VOICE_DIR = 'voice/'   // 相对路径；file:// 直接打开时也按同目录解析
+  // 默认英文女声；?voice=male 切男声；?lang=zh 切中文；?audio=0 静音
+  const VOICE_VARIANT = new URLSearchParams(location.search).get('voice') === 'male' ? 'male' : 'female'
+  const VOICE_LANG = new URLSearchParams(location.search).get('lang') === 'zh' ? 'zh' : 'en'
+  const VOICE_PREFIX = VOICE_LANG === 'zh' ? `zh-${VOICE_VARIANT}` : VOICE_VARIANT
+  const AUDIO_ON = false
+  const VOICE_LINES = VOICE_LANG === 'zh'
+    ? [
+        '',
+        '地球联合政府。访问终端。',
+        '五五零C正在核验您的身份。',
+        '访问许可已签发。',
+        '核验完成。身份已确认。',
+        '欢迎回来。',
+      ]
+    : [
+        '',
+        'United Earth Government. Access terminal.',
+        'Five five zero C is verifying your identity.',
+        'Access permit issued.',
+        'Verification complete. Identity confirmed.',
+        'Welcome back.',
+      ]
+  const VOICE_BANK = new Array(VOICE_LINES.length).fill(null)
+  const VOICE_BROKEN = new Set()
+  if (AUDIO_ON && at === null) {
+    for (let i = 1; i < VOICE_LINES.length; i += 1) {
+      const clip = new Audio(`${VOICE_DIR}voice-${VOICE_PREFIX}-${String(i)}.ogg`)
+      clip.preload = 'auto'
+      clip.addEventListener('error', () => { VOICE_BROKEN.add(i) }, { once: true })
+      VOICE_BANK[i] = clip
+    }
+  }
+  let pendingLine = 0
+  let pendingUntil = 0
+  let activeAudio = null
+  let voiceSpeaking = false
+  let voiceDuckGuard = null
+
+  function notifyParent(msg) {
+    if (window.parent === window) return
+    try { window.parent.postMessage(msg, '*') } catch { /* 跨域就算了 */ }
+  }
+
+  function markVoiceStart() {
+    if (voiceDuckGuard !== null) window.clearTimeout(voiceDuckGuard)
+    voiceDuckGuard = window.setTimeout(markVoiceEnd, 6000)
+    if (!voiceSpeaking) {
+      voiceSpeaking = true
+      notifyParent('ueg:voice-start')
+    }
+  }
+
+  function markVoiceEnd() {
+    if (voiceDuckGuard !== null) {
+      window.clearTimeout(voiceDuckGuard)
+      voiceDuckGuard = null
+    }
+    if (voiceSpeaking) {
+      voiceSpeaking = false
+      notifyParent('ueg:voice-end')
+    }
+  }
+
+  /** 系统 TTS 兜底；浏览器不支持时静默跳过。 */
+  function speakLine(n) {
+    if (!AUDIO_ON || n <= 0 || typeof speechSynthesis === 'undefined') return
+    try {
+      const utterance = new SpeechSynthesisUtterance(VOICE_LINES[n] || '')
+      utterance.lang = VOICE_LANG === 'zh' ? 'zh-CN' : 'en-US'
+      utterance.rate = 0.96
+      utterance.onstart = () => markVoiceStart()
+      utterance.onend = () => markVoiceEnd()
+      utterance.onerror = () => markVoiceEnd()
+      speechSynthesis.cancel()
+      speechSynthesis.speak(utterance)
+    } catch { /* 无 TTS：动画照常推进 */ }
+  }
+
+  /** 第 n 句：优先预加载的随包 WAV，失败自动回落系统 TTS。从不 await，也不打断画面。 */
+  function playLine(n) {
+    if (!AUDIO_ON || n <= 0 || document.hidden) return
+    pendingLine = 0
+    if (activeAudio !== null) {
+      try { activeAudio.pause() } catch { /* 已经停了 */ }
+      activeAudio = null
+    }
+    if (VOICE_BROKEN.has(n)) {
+      speakLine(n)
+      return
+    }
+    const audio = VOICE_BANK[n] ?? new Audio(`${VOICE_DIR}voice-${VOICE_PREFIX}-${String(n)}.ogg`)
+    VOICE_BANK[n] = audio
+    try { audio.currentTime = 0 } catch { /* 尚未加载元数据 */ }
+    activeAudio = audio
+    let settled = false
+    const onStop = () => {
+      if (activeAudio === audio) {
+        activeAudio = null
+        markVoiceEnd()
+      }
+    }
+    const fallback = () => {
+      if (settled) return
+      settled = true
+      VOICE_BROKEN.add(n)
+      if (activeAudio === audio) activeAudio = null
+      speakLine(n)
+    }
+    audio.addEventListener('error', fallback, { once: true })
+    audio.addEventListener('ended', onStop, { once: true })
+    audio.play().then(() => {
+      settled = true
+      pendingLine = 0
+      if (activeAudio === audio) markVoiceStart()
+    }).catch((err) => {
+      if (settled) return
+      if (err && err.name === 'NotAllowedError') {
+        pendingLine = n
+        pendingUntil = performance.now() + 2600
+        settled = true
+        return
+      }
+      fallback()
+    })
+  }
+
+  function unlock() {
+    notifyParent('ueg:gesture')
+    if (pendingLine <= 0 || performance.now() > pendingUntil) return
+    const n = pendingLine
+    pendingLine = 0
+    playLine(n)
+  }
+  document.addEventListener('pointerdown', unlock)
+  // 空格：第一幕时等于按下「申请访问许可」，之后各幕则跳到结尾；Esc：随时收尾退场。
+  // 这个动画有交互，所以没做点击跳过 —— 键盘跳过是更合适的出口。
+  let gateOpened = false
+  let act2Started = false   // 第二幕只能开一次：按钮、自动播放、空格三条路都从这里过
+  let skipped = false
+  // 启动时会先从普通窗口切到全屏：窗口尺寸一变，画布的【属性尺寸】就和 CSS 的
+  // 100vw/100vh 对不上了，坐标被拉伸 —— 看起来就是初始凝聚点偏右。
+  // 预览时窗口不动，所以从来复现不出来；这时把尺寸和中心一起跟着更新就好。
+  window.addEventListener('resize', () => {
+    resizeBurst()
+    syncBurstSlot()
+    if (finaleRaf !== null) {
+      buildTextTargets()
+      buildFinaleSeeds()
+    } else {
+      textTargets = null
+      titleAssets = null
+      finaleSeeds = null
+    }
+    if (finaleOrigin !== null) {
+      finaleOrigin.cx = Math.round(burstW / 2)
+      finaleOrigin.cy = Math.round(burstH / 2)
+    }
+  })
+
+  function skipToEnd() {
+    if (skipped) return
+    skipped = true
+    if (window.CinemaSfx) window.CinemaSfx.fadeOut(180)
+    try { if (burstRaf !== null) cancelAnimationFrame(burstRaf) } catch { /* 没在跑 */ }
+    try { if (finaleRaf !== null) cancelAnimationFrame(finaleRaf) } catch { /* 没在跑 */ }
+    try { if (activeAudio !== null) activeAudio.pause() } catch { /* 没在播 */ }
+    try { if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel() } catch { /* 无 TTS */ }
+    markVoiceEnd()
+    notifyParent('ueg:skip')
+    document.dispatchEvent(new CustomEvent('ueg:done'))
+    if (window.parent !== window) {
+      try { window.parent.postMessage('ueg:done', '*') } catch { /* 跨域就算了 */ }
+    } else {
+      // 独立打开（预览）时没有"上一层"可回，直接重播一次
+      window.setTimeout(() => { window.location.reload() }, 400)
+    }
+  }
+  document.addEventListener('keydown', (event) => {
+    unlock()
+    if (event.key === 'Escape') { event.preventDefault(); skipToEnd(); return }
+    if (event.key === ' ' || event.code === 'Space' || event.key === 'Enter') {
+      event.preventDefault()
+      const ready = document.querySelector('.stage.gate-ready') !== null
+      if (!gateOpened && ready) { gateOpened = true; runAct2(); return }
+      skipToEnd()
+    }
+  })
+  document.addEventListener('touchstart', unlock, { passive: true })
+
+  /* 可见性守卫：窗口切到后台时把配音停掉。
+     后台标签页会节流 setTimeout、停掉 requestAnimationFrame —— 画面停住，
+     但音频播放不受这套节流，于是就成了「只听见配音、看不到动画」。
+     回到前台时，如果还卡在门口（自动推进的定时器被节流错过了），立刻补上。 */
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      try {
+        if (activeAudio !== null) activeAudio.pause()
+        if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel()
+      } catch {
+        /* 没在播 */
+      }
+      markVoiceEnd()
+      notifyParent('ueg:hidden')
+      return
+    }
+    notifyParent('ueg:visible')
+    const ready = document.querySelector('.stage.gate-ready') !== null
+    if (!gateOpened && ready) {
+      gateOpened = true
+      runAct2()
+    }
+  })
+
+  /* 第一幕节拍：动画自己走，配音跟着画面起。
+     台本已精简到 5 句，第一幕只有第 1 句（0s 起）——
+     原来第 2 句排在 3s，现在它是"点按后终端拉起"那一拍，故不在此处。 */
+  if (window.CinemaSfx) {
+    window.CinemaSfx.preload([
+      'ueg-seal-open',
+      'ueg-transition',
+      'ueg-tick-soft',
+      'ueg-permit-lock',
+      'ueg-verify-granted',
+      'ueg-vortex-swell',
+      'ueg-particle-dissolve',
+      'moss-v05-ueg-init',
+      'moss-v05-ueg-verify',
+      'moss-v05-ueg-granted',
+      'moss-v05-welcome'
+    ])
+    window.CinemaSfx.play('ueg-seal-open', { gain: 0.74 })
+  }
+  document.querySelector('.stage').classList.add('play')
+  startBurst()
+  playLine(1)
+  window.setTimeout(() => {
+    if (!skipped && window.CinemaSfx) window.CinemaSfx.playVoice('moss-v05-ueg-init', { gain: 0.96, duck: 0.74 })
+  }, 820)
+  window.setTimeout(() => {
+    burstConvergeAt = performance.now() - burstStart
+    if (!skipped && window.CinemaSfx) window.CinemaSfx.play('ueg-transition', { gain: 0.40, rate: 1.08 })
+  }, 2900)
+  window.setTimeout(() => {
+    endBurst()
+    // 一镜到底：不停在按钮闸门，短停顿 420ms 后无缝进入第二幕
+    window.setTimeout(() => { if (!gateOpened) { gateOpened = true; runAct2() } }, 420)
+  }, 4660)
+
+  /* ── 第二幕：550C 核验 ───────────────────────────────────────────────────
+     点「申请访问许可」之后：① 极快淡出（没有"已受理"）② 550C 正在核验身份
+     ③ 右侧靠中间拼装身份许可卡 ④ 右侧地球 + UEG + 正在检查登录环境(进度条)
+     ⑤ 淡出 → logo 重回屏幕中央 → 停留 → ⑥ 淡出，派发 ueg:done。
+     卡片的姓名/照片走 ?name= / ?photo=，换参数即可 DIY。                  */
+  const act2 = document.getElementById('act2')
+  const veil = document.getElementById('veil')
+  const finale = document.getElementById('finale')
+  const panels = [
+    document.querySelector('.colL'),
+    document.querySelector('.colR'),
+    document.querySelector('.colG'),
+  ]
+  const bar = document.getElementById('bar')
+  const pct = document.getElementById('pct')
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+  const fade = (el, to, ms) => {
+    el.style.transition = `opacity ${String(ms)}ms ease`
+    el.style.opacity = String(to)
+  }
+
+  {
+    const params = new URLSearchParams(location.search)
+    // 预览控制条只在 ?debug=1 出现；正片里不留
+    if (params.has('debug')) document.body.classList.add('debug')
+    // 姓名下面那行（拼音 · 职务/单位）也 DIY：两个字段都从设置里带进来。
+    // 都没填就只显示姓名本身 —— 不再写死某个默认人物的拼音与编制。
+    const nameText = params.get('name') ?? '刘培强'
+    document.getElementById('idName').textContent = nameText
+    const enText = params.get('en') ?? ''
+    const postText = params.get('post') ?? ''
+    // 只有填了拼音或职务才出现这一行：都不填时留空，不重复姓名，也不冒出默认人物的信息。
+    const subLine = [enText, postText].filter((part) => part !== '').join(' · ')
+    document.getElementById('idEn').textContent = subLine
+    const photo = params.get('photo')
+    // 头像：填纯文件名就当作 assets/ 里的图（如 me.png → assets/me.png，
+    // 预览页解析成 /assets/me.png、插件页解析成 /ueg/assets/me.png，两边都能取到）
+    // 头像优先取设置里选好的那张（设置会把图片缩成 256px 的 data URL 存在 localStorage，
+    // 所以这里先看 query，再看 localStorage —— 那条路不经过 URL，图片再大也不怕。
+    const idPhotoEl = document.getElementById('idPhoto')
+    const applyIdPhoto = (src) => {
+      if (!src || !idPhotoEl) return
+      const resolved = /^(data:|https?:|\/|assets\/)/i.test(src) ? src : `assets/${src}`
+      const probe = new Image()
+      probe.onload = () => {
+        idPhotoEl.style.backgroundImage = `url("${resolved}")`
+        idPhotoEl.classList.add('has-photo')
+      }
+      probe.src = resolved
+    }
+    let photoValue = photo
+    if (photoValue === null || photoValue === '') {
+      try { photoValue = window.localStorage.getItem('dsh-550c-boot:login-photo') } catch { photoValue = null }
+      if (photoValue === '') photoValue = null
+    }
+    if (photoValue !== null) {
+      applyIdPhoto(photoValue)
+    } else {
+      applyIdPhoto('assets/avatar.jpg')
+    }
+    /* 桌面端（DSH Desktop）把主窗口的 localStorage 换成了宿主存储代理，
+       iframe 是独立 realm，拿不到那层覆写 —— 读原生存储是空的，头像就永远是占位符。
+       所以这里向父页要一次，由父页 postMessage 递进来（不走 URL，避免 base64 撞 431）。 */
+    window.addEventListener('message', (event) => {
+      if (event.source !== window.parent) return
+      const data = event.data
+      if (!data || data.type !== 'ueg:photo') return
+      if (typeof data.photo !== 'string' || data.photo === '') return
+      applyIdPhoto(data.photo)
+    })
+    try { window.parent.postMessage('ueg:need-photo', '*') } catch { /* 独立打开，没有父页 */ }
+    const serial = params.get('id') ?? `UEG-550W-${Math.random().toString(16).slice(2, 10).toUpperCase()}`
+    document.getElementById('idSerial').textContent = serial
+    // 卡片上其余字段也可以 DIY：设置里填了就覆盖，留空就用默认
+    const setIfGiven = (ident, key) => {
+      const value = params.get(key)
+      if (value !== null && value !== '') document.getElementById(ident).textContent = value
+    }
+    setIfGiven('idIssuer', 'issuer')
+    setIfGiven('idLevel', 'level')
+    setIfGiven('idValid', 'valid')
+    setIfGiven('idScope', 'scope')
+    setIfGiven('idBio', 'bio')
+    const bars = document.getElementById('idBars')
+    for (let i = 0; i < 40; i += 1) {
+      const item = document.createElement('i')
+      item.style.height = `${String(8 + ((i * 37 + serial.charCodeAt(i % serial.length) * 7) % 26))}px`
+      item.style.animationDelay = `${String(-i * 0.045)}s`   // 错开相位，条纹像在流动
+      bars.appendChild(item)
+startBars()
+/* 底部竖条：脚本驱动。落定 = 把脉动幅度平滑衰减到 0.14（逐根延迟 8ms，从左往右收）。
+   不用 CSS 关键帧，因为撤掉动画的瞬间 transform 会弹回满高，那就是"突兀"的来源。 */
+function barsTick(now) {
+  const el = document.getElementById("idBars")
+  if (el === null || el.children.length === 0) { barsRaf = null; return }
+  if (barsStart === 0) barsStart = now
+  const tt = (now - barsStart) / 1000
+  for (let i = 0; i < el.children.length; i += 1) {
+    const bar = el.children[i]
+    const pulse = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(tt * 2.1 + i * 0.42))
+    let p = 0
+    if (barsSettleAt !== 0) {
+      p = (now - barsSettleAt - i * 8) / 760
+      p = p < 0 ? 0 : p > 1 ? 1 : p
+    }
+    const e = 1 - Math.pow(1 - p, 3)
+    bar.style.transform = "scaleY(" + (pulse * (1 - e) + 0.14 * e).toFixed(3) + ")"
+    bar.style.opacity = (0.8 - 0.42 * e).toFixed(3)
+  }
+  if (barsSettleAt !== 0 && now - barsSettleAt > 760 + el.children.length * 8 + 80) { barsRaf = null; return }
+  barsRaf = requestAnimationFrame(barsTick)
+}
+function startBars() {
+  if (barsRaf !== null) return
+  barsStart = 0
+  barsRaf = requestAnimationFrame(barsTick)
+}
+function settleBars() {
+  if (barsSettleAt !== 0) return
+  barsSettleAt = performance.now()
+  startBars()
+}
+function resetBars() {
+  barsSettleAt = 0
+  barsStart = 0
+  const el = document.getElementById("idBars")
+  if (el !== null) for (const bar of el.children) { bar.style.transform = ""; bar.style.opacity = "" }
+  startBars()
+}
+    }
+    /* 自定义二维码：设置里把内容编码成位矩阵存下来（"模块数:base64 位"），
+     这里按卡片风格重画 —— 浅色底板 + 深色点阵模块（gap 1px），
+     但三个定位角和两条时序线必须实心，否则解不出来（实测）。
+     没设置过就返回 false，走下面原来的装饰点阵。 */
+  const qrBox = document.getElementById("idQr")
+  function drawCustomQr(payload) {
+    const match = /^(\d+):([A-Za-z0-9+/=]+)$/.exec(payload || "")
+    if (!match) return false
+    const count = Number(match[1])
+    if (!(count >= 21 && count <= 57)) return false
+    let bits = ""
+    try { bits = atob(match[2]) } catch { return false }
+    if (bits.length * 8 < count * count) return false
+    const size = 146
+    const quiet = 6
+    const cell = Math.floor((size - quiet * 2) / count)
+    const origin = Math.round((size - cell * count) / 2)
+    const canvas = document.createElement("canvas")
+    canvas.width = size
+    canvas.height = size
+    canvas.className = "qrCanvas"
+    const context = canvas.getContext("2d")
+    context.fillStyle = "#0b0d12"
+    context.fillRect(0, 0, size, size)
+    context.fillStyle = "#eef3f8"
+    const isSolid = (x, y) => (x < 7 && y < 7) || (x >= count - 7 && y < 7) || (x < 7 && y >= count - 7) || x === 6 || y === 6
+    for (let y = 0; y < count; y += 1) {
+      for (let x = 0; x < count; x += 1) {
+        const index = y * count + x
+        if (((bits.charCodeAt(index >> 3) >> (7 - (index & 7))) & 1) !== 1) continue
+        const gap = isSolid(x, y) ? 0 : 1
+        context.fillRect(origin + x * cell + (gap ? 0.5 : 0), origin + y * cell + (gap ? 0.5 : 0), cell - gap, cell - gap)
+      }
+    }
+    qrBox.textContent = ""
+    qrBox.style.padding = "0"
+    qrBox.style.gap = "0"
+    // 默认点阵把容器设成了 21 列 grid；画布只有一个子节点，留在 grid 里会被塞进一格（实测 7px）。
+    // 自定义路径改成块级，画布按内容框铺满（146 − 2px 边框）。
+    qrBox.style.display = "block"
+    qrBox.appendChild(canvas)
+    return true
+  }
+  function readQrPayload() {
+    const fromQuery = new URLSearchParams(location.search).get("qr")
+    if (fromQuery) return fromQuery
+    try { return window.localStorage.getItem("dsh-550c-boot:login-qr") } catch { return null }
+  }
+  const qrCustom = drawCustomQr(readQrPayload())
+  /* 二维码：由证件编号决定的点阵（同一张卡永远一样），带三个定位角 */
+    const qr = document.getElementById('idQr')
+    // 列宽/行高由 CSS 的 repeat(21,1fr) 决定 —— 写死像素会填不满框（0.5.2 的观感问题）。
+    let seed = 0
+    for (const char of serial) seed = (seed * 31 + char.charCodeAt(0)) % 100000
+    const rnd = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648
+      return seed / 2147483648
+    }
+    const finder = (x, y) => {
+      const inside = (bx, by) => x >= bx && x < bx + 7 && y >= by && y < by + 7
+      if (!inside(0, 0) && !inside(14, 0) && !inside(0, 14)) return null
+      const dx = x < 7 ? x : x - 14
+      const dy = y < 7 ? y : y - 14
+      return dx === 0 || dx === 6 || dy === 0 || dy === 6 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4)
+    }
+    for (let y = 0; y < 21; y += 1) {
+      for (let x = 0; qrCustom === false && x < 21; x += 1) {
+        const cell = document.createElement('i')
+        const fixed = finder(x, y)
+        if (fixed === true || (fixed === null && rnd() > 0.55)) cell.className = 'on'
+        qr.appendChild(cell)
+      }
+    }
+  }
+
+  /* ── 550W (MOSS) 点阵字形：4x5 / 5x5 方块矩阵（0 点亮 MOSS 正红） ─────── */
+  const GLYPHS = {
+    5: ['1110', '1000', '1110', '0001', '1110'],
+    0: ['1111', '1001', '1001', '1001', '1111'],
+    W: ['10001', '10001', '10101', '11011', '10001'],
+  }
+  {
+    const pixel = document.getElementById('pixel550')
+    for (const char of ['5', '5', '0', 'W']) {
+      const glyph = document.createElement('div')
+      glyph.className = 'glyph' + (char === 'W' ? ' glyph-w' : '') + (char === '0' ? ' glyph-red' : '')
+      for (const row of GLYPHS[char]) {
+        for (const cell of row) {
+          const block = document.createElement('i')
+          if (cell === '1') block.className = 'on'
+          glyph.appendChild(block)
+        }
+      }
+      pixel.appendChild(glyph)
+    }
+  }
+
+  /* ── 终端流式输出：边读员工数据边比对，逐行吐出来 ─────────────────────── */
+  const SURNAMES = ['刘', '王', '张', '李', '陈', '周', '吴', '徐', '孙', '马', '朱', '胡', '林', '郭', '何', '高']
+  const GIVEN = ['培强', '启航', '子昂', '沐阳', '明远', '思远', '云舟', '星禾', '云帆', '远航', '若水', '知远', '长安', '望舒', '和一', '清越']
+  const GRADES = ['LEVEL 1', 'LEVEL 2', 'LEVEL 3', 'LEVEL 3', 'LEVEL 4', 'LEVEL 2']
+  const BOOT = [
+    '> mount /dev/ueg/roster --ro',
+    '> auth 550W-MOSS --token ****',
+    'INFO  安全通道已建立 · TLS 1.3',
+    'INFO  读取联合政府员工库 (46 条)',
+  ]
+  const makeRoster = (count) => {
+    const list = []
+    for (let i = 0; i < count; i += 1) {
+      list.push({
+        id: `READ  0x${Math.floor(Math.random() * 0xffff).toString(16).toUpperCase().padStart(4, '0')}`,
+        name: SURNAMES[i % SURNAMES.length] + GIVEN[(i * 5 + 3) % GIVEN.length],
+        grade: GRADES[i % GRADES.length],
+      })
+    }
+    return list
+  }
+
+  async function runAct2() {
+  // 一次性守卫：按钮点击 + 自动播放 + 空格可能几乎同时触发，
+  // 少了它第二幕会整段重播（语音也跟着重播一遍）。
+  if (act2Started) return
+  act2Started = true
+    // ① 极快淡出
+    veil.style.transition = 'opacity 180ms ease'
+    veil.style.opacity = '1'
+    await wait(200)
+    // ② 第二幕登场
+    act2.classList.add('on')
+    veil.style.transition = 'opacity 260ms ease'
+    veil.style.opacity = '0'
+    if (window.CinemaSfx) window.CinemaSfx.play('ueg-transition', { gain: 0.64 })
+    playLine(2)   // 第 2 句：Five-five-zero-C is verifying your identity.（与终端同时起）
+    window.setTimeout(() => {
+      if (!skipped && window.CinemaSfx) window.CinemaSfx.playVoice('moss-v05-ueg-verify', { gain: 0.96, duck: 0.72 })
+    }, 260)
+    //    同一颗 canvas 搬家，自转相位连续，看起来就是同一颗地球飞过去。
+    const layer = document.getElementById('globeLayer')
+    const first = layer.getBoundingClientRect()
+    document.getElementById('globeSlot').appendChild(layer)
+    Object.assign(layer.style, {
+      position: 'absolute',
+      left: '0',
+      top: '0',
+      width: '100%',
+      height: '100%',
+      animation: 'none',
+      opacity: '1',
+      zIndex: '20',
+      transformOrigin: '0 0',
+      transform: 'none',
+      transition: 'none',
+    })
+    const last = layer.getBoundingClientRect()
+    const dx = first.left - last.left
+    const dy = first.top - last.top
+    const ratio = last.width === 0 ? 1 : first.width / last.width
+    layer.style.transform = `translate(${String(dx)}px, ${String(dy)}px) scale(${String(ratio)})`
+    void layer.offsetWidth
+    layer.style.transition = 'transform 1050ms cubic-bezier(.16,1,.3,1)'
+    layer.style.transform = 'none'
+    await wait(1150)
+    layer.style.zIndex = ''
+
+    // ④ 终端开始流式输出：先吐启动命令，再逐条读员工数据并比对
+    const roster = makeRoster(24)   // 原来 46 条要读 4.83s，太长；24 条 × 90ms ≈ 2.2s 刚好
+    const termBody = document.getElementById('termBody')
+    const cmpBar = document.getElementById('cmpBar')
+    const cmpPct = document.getElementById('cmpPct')
+    const push = (html) => {
+      const line = document.createElement('div')
+      line.innerHTML = html
+      termBody.insertBefore(line, cursorLine)
+      while (termBody.children.length > 15) termBody.removeChild(termBody.firstChild)
+    }
+    const cursorLine = document.createElement('div')
+    cursorLine.className = 'cursorLine'
+    cursorLine.innerHTML = '<span>&gt;</span><span class="cursor"></span>'
+    termBody.appendChild(cursorLine)
+    let cursor = 0
+    for (const line of BOOT) push(`<i>${line}</i>`)
+    // 终端读完再走进度条 —— 否则进度条 1.5 秒就起来，第 2 句还没念完，
+    // 视觉顺序错、配音也跟着叠在一起。
+    const feedDone = new Promise((resolve) => {
+      const feed = setInterval(() => {
+        if (cursor >= roster.length) {
+          clearInterval(feed)
+          push('<b>OK    比对完成 · 授权等级 LEVEL 3</b>')
+          cmpPct.textContent = '100%'
+          document.getElementById('idState').textContent = '比对完成'
+          if (window.CinemaSfx) window.CinemaSfx.play('ueg-permit-lock', { gain: 0.68 })
+          playLine(3)   // 第 3 句：Access permit issued.（终端读完时）
+          resolve()
+          return
+        }
+        const entry = roster[cursor]
+        push(`<b>${entry.id}</b>  <u>${entry.name}</u>  <i>${entry.grade}</i>  <b>OK</b>`)
+        if ((cursor % 2) === 0 && window.CinemaSfx) {
+          window.CinemaSfx.play('ueg-tick-soft', { gain: 0.16, rate: 0.94 + Math.random() * 0.14, pan: -0.26 })
+        }
+        cursor += 1
+        const ratio = cursor / roster.length
+        cmpBar.style.inset = `0 ${String((1 - ratio) * 100)}% 0 0`
+        cmpPct.textContent = `${String(Math.round(ratio * 100))}%`
+      }, 75)
+    })
+    await feedDone
+    // ⑤ 正在检查登录环境：进度条 0 → 100（这一拍不再配语音，台本已精简到 5 句）
+    const total = 4200
+    const started = performance.now()
+    await new Promise((done) => {
+      const step = () => {
+        const ratio = Math.min(1, (performance.now() - started) / total)
+        bar.style.inset = `0 ${String((1 - ratio) * 100)}% 0 0`
+        pct.textContent = `${String(Math.round(ratio * 100))}%`
+        if (ratio < 1) requestAnimationFrame(step)
+        else done()
+      }
+      step()
+    })
+    // ⑥ 盖章：核验通过（动画自己走，配音跟着起，不等它）
+    pct.textContent = '100% · 核验通过'
+    /* 状态条文字的逐字解码：先整串乱码滚动，再从左往右逐字定格。 */
+const STAMP_TEXT = '核验通过'
+const STAMP_NOISE = '█▓▒░#*+=<>/|01'
+let stampNodes = null
+let stampRaf = null
+function buildStampNodes() {
+  if (stampNodes !== null) return stampNodes
+  const box = document.getElementById("stampText")
+  if (box === null) return null
+  stampNodes = []
+  for (let i = 0; i < STAMP_TEXT.length; i += 1) {
+    const span = document.createElement("span")
+    span.textContent = STAMP_TEXT[i]
+    box.appendChild(span)
+    stampNodes.push(span)
+  }
+  return stampNodes
+}
+function paintStamp(locked) {
+  const nodes = stampNodes === null ? buildStampNodes() : stampNodes
+  if (!nodes) return
+  for (let i = 0; i < nodes.length; i += 1) {
+    nodes[i].textContent = i < locked ? STAMP_TEXT[i] : STAMP_NOISE[(Math.random() * STAMP_NOISE.length) | 0]
+  }
+}
+function playStamp() {
+  buildStampNodes()
+  const bar = document.getElementById("readbar")
+  if (bar) { bar.classList.remove("on"); void bar.offsetWidth; bar.classList.add("on") }
+  const started = performance.now()
+  let lastNoise = 0
+  if (stampRaf !== null) { cancelAnimationFrame(stampRaf); stampRaf = null }
+  const tick = () => {
+    const elapsed = performance.now() - started
+    const locked = elapsed < 320 ? 0 : Math.min(STAMP_TEXT.length, Math.ceil((elapsed - 320) / 95))
+    if (locked >= STAMP_TEXT.length) { paintStamp(STAMP_TEXT.length); stampRaf = null; return }
+    if (elapsed - lastNoise > 70) { paintStamp(locked); lastNoise = elapsed }
+    stampRaf = requestAnimationFrame(tick)
+  }
+  stampRaf = requestAnimationFrame(tick)
+}
+
+document.getElementById('stamp').classList.add('on')
+playStamp()
+settleBars()
+    if (window.CinemaSfx) window.CinemaSfx.play('ueg-verify-granted', { gain: 0.86 })
+    playLine(4)   // 第 4 句：Verification complete. Identity confirmed.
+    window.setTimeout(() => {
+      if (!skipped && window.CinemaSfx) window.CinemaSfx.playVoice('moss-v05-ueg-granted', { gain: 0.98, duck: 0.70 })
+    }, 140)
+    await wait(1320)
+    // ⑦ 柔滑退场终端与卡片（带轻微方向位移动量）；地球那一列保留占位，
+    //    右侧文字也先解开 l-line 动画锁定再淡出，不再一瞬间硬切消失。
+    const colL = document.querySelector('.colL')
+    const colR = document.querySelector('.colR')
+    if (colL) {
+      colL.style.transition = 'opacity 420ms cubic-bezier(.4,0,.2,1), transform 420ms cubic-bezier(.4,0,.2,1)'
+      colL.style.opacity = '0'
+      colL.style.transform = 'translateX(-16px)'
+    }
+    if (colR) {
+      colR.style.transition = 'opacity 420ms cubic-bezier(.4,0,.2,1), transform 420ms cubic-bezier(.4,0,.2,1)'
+      colR.style.opacity = '0'
+      colR.style.transform = 'translateY(12px)'
+    }
+    const globeMeta = [...document.querySelectorAll('.globePos2 > *:not(.ball)')]
+    for (const el of globeMeta) {
+      el.style.animation = 'none'
+      el.style.opacity = '1'
+      el.style.transform = 'translateY(0)'
+    }
+    void document.body.offsetWidth
+    for (const el of globeMeta) {
+      el.style.transition = 'opacity 340ms cubic-bezier(.4,0,.2,1), transform 340ms cubic-bezier(.4,0,.2,1)'
+      el.style.opacity = '0'
+      el.style.transform = 'translateY(8px)'
+    }
+    await wait(440)
+    // 用 visibility 而不是 display:none —— 后者会让网格塌掉，地球那一列被挤到最左，
+    // 终幕读到的槽位就会一路左移，看起来像"球从左边冒出来"。
+    if (colL) colL.style.visibility = 'hidden'
+    if (colR) colR.style.visibility = 'hidden'
+    for (const el of globeMeta) el.style.visibility = 'hidden'
+    // 此刻终幕接管：它读到的正是这颗地球当前所在的 rect，画的是同一批字符，
+    // 所以视觉上地球没有消失，而是从原地开始移动 + 放大。
+    document.getElementById('globeLayer').style.opacity = '0'
+    if (window.CinemaSfx) window.CinemaSfx.play('ueg-vortex-swell', { gain: 0.74 })
+    startFinale()
+    // 移中加速(760) → 漩涡锁位(1240) → 逐粒子扫光定格(1950) → 全屏左至右粒子消散揭幕(1450)
+    // 第 5 句在 1620ms 起播：声音刚好贴着 WELCOME BACK 粒子锁位与扫光，在消散揭幕前完美收尾。
+    window.setTimeout(() => {
+      if (!skipped) {
+        playLine(5)
+        if (window.CinemaSfx) window.CinemaSfx.playVoice('moss-v05-welcome', { gain: 1.0, duck: 0.72 })
+      }
+    }, 1620)
+    await wait(FINALE.move + FINALE.form + FINALE.hold + FINALE.scatter)
+    // ⑧ 收尾：正常模式整屏已经通过粒子消散完全揭出背后 DSH，直接撤层；减少动画模式走短遮罩淡出
+    if (finaleRaf !== null) {
+      cancelAnimationFrame(finaleRaf)
+      finaleRaf = null
+    }
+    burst.classList.remove('on')
+    if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      veil.style.transition = 'opacity 360ms ease'
+      veil.style.opacity = '1'
+      await wait(380)
+    }
+    document.dispatchEvent(new CustomEvent('ueg:done'))
+    // 作为插件的启动动画（iframe）运行时，收尾后通知宿主把自己撤掉
+    if (window.parent !== window) {
+      try { window.parent.postMessage('ueg:done', '*') } catch { /* 跨域就不通知 */ }
+    }
+  }
+
+  /* ── 第一个交互点：申请访问许可 ─────────────────────────────────────── */
+  const gateButton = document.getElementById('gateButton')
+  gateButton.addEventListener('click', (event) => {
+    event.stopPropagation()
+    unlock()
+    startVoice()
+    gateButton.disabled = true
+    // 不再显示"已受理 · 等待核验" —— 直接进入第二幕。
+      gateOpened = true   // 按钮也算「已推进」，否则 3.5 秒后的自动播放会再来一次
+      runAct2()
+  })
+</script>
+</body>
+</html>

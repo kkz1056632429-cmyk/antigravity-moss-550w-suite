@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>550W MOSS Boot Stage</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+  }
+  #stage-root {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    opacity: 1;
+    transform: scale(1);
+    transform-origin: center center;
+    will-change: opacity, transform;
+    transition: opacity 340ms cubic-bezier(.22, 1, .36, 1), transform 340ms cubic-bezier(.22, 1, .36, 1);
+  }
+  #stage-root.fade-out {
+    opacity: 0;
+    transform: scale(1.012);
+    pointer-events: none;
+  }
+  #stage-root.fade-fast {
+    transition-duration: 210ms;
+    opacity: 0;
+    transform: scale(1.006);
+    pointer-events: none;
+  }
+  #stage-root iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+    background: transparent;
+    opacity: 1;
+    transition: opacity 220ms ease;
+  }
+</style>
+</head>
+<body>
+<div id="stage-root"></div>
+<script>
+(function () {
+  'use strict';
+  var params = new URLSearchParams(window.location.search);
+  var runId = params.get('run') || '';
+  var engine = params.get('engine') || 'chain';
+  var c550Mode = params.get('c550Mode') || 'simple';
+  var c550FullStandalone = params.get('c550FullStandalone') !== '0';
+  var c550Scheme = params.get('c550Scheme') || 'amber';
+  var c550Speed = params.get('c550Speed') || '1';
+  var startupTheme = params.get('startupTheme') === 'light' ? 'light' : 'dark';
+  var startupSpeed = params.get('startupSpeed') || '1';
+  var operatorName = params.get('operatorName') || '刘培强';
+  var brand = params.get('brand') === 'antigravity' ? 'antigravity' : 'moss';
+  var hasCustomBgm = params.get('bgm') === '1';
+
+  var isChain = engine === 'chain';
+  var schemeBg = {
+    amber: isChain ? '#050506' : '#050403',
+    green: '#010601',
+    cyan: '#010608',
+    white: '#010101'
+  };
+  var initialBg =
+    engine === 'startup'
+      ? (startupTheme === 'light' ? '#e5e3df' : '#000000')
+      : (engine === 'ueg' ? '#050506' : (schemeBg[c550Scheme] || '#050506'));
+
+  var root = document.getElementById('stage-root');
+  root.style.background = initialBg;
+
+  function pingMain(type) {
+    if (!runId) return Promise.resolve();
+    return fetch('/__boot/event?run=' + encodeURIComponent(runId) + '&type=' + encodeURIComponent(type), {
+      cache: 'no-store'
+    }).catch(function () {});
+  }
+
+  function createAmbientBedPlayer(bgmUrl, targetGain) {
+    var ctx = null;
+    var gainNode = null;
+    var srcNode = null;
+    var stopped = false;
+    var baseGain = Number.isFinite(targetGain) ? targetGain : 0.65;
+
+    (async function () {
+      try {
+        var resp = await fetch(bgmUrl, { cache: 'force-cache' });
+        if (!resp.ok || stopped) return;
+        var arr = await resp.arrayBuffer();
+        if (stopped) return;
+        var AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        ctx = new AudioCtx();
+        if (ctx.state === 'suspended') ctx.resume().catch(function () {});
+        var audioBuf = await ctx.decodeAudioData(arr);
+        if (stopped) return;
+        gainNode = ctx.createGain();
+        gainNode.gain.setValueAtTime(0.0005, ctx.currentTime);
+        gainNode.gain.linearRampToValueAtTime(baseGain, ctx.currentTime + 0.55);
+        gainNode.connect(ctx.destination);
+        srcNode = ctx.createBufferSource();
+        srcNode.buffer = audioBuf;
+        srcNode.loop = true;
+        srcNode.connect(gainNode);
+        srcNode.start(0);
+      } catch (e) {}
+    })();
+
+    return {
+      resume: function () {
+        try { if (ctx && ctx.state === 'suspended') ctx.resume().catch(function () {}); } catch (e) {}
+      },
+      fadeOutAndStop: function (fadeMs) {
+        if (stopped) return;
+        stopped = true;
+        var dur = Math.max(0.12, (Number(fadeMs) || 320) / 1000);
+        try {
+          if (ctx && gainNode) {
+            gainNode.gain.cancelScheduledValues(ctx.currentTime);
+            gainNode.gain.setValueAtTime(gainNode.gain.value, ctx.currentTime);
+            gainNode.gain.linearRampToValueAtTime(0.0001, ctx.currentTime + dur);
+          }
+        } catch (e) {}
+        setTimeout(function () {
+          try { if (srcNode) srcNode.stop(); } catch (e) {}
+          try { if (ctx) ctx.close(); } catch (e) {}
+          srcNode = null;
+          gainNode = null;
+          ctx = null;
+        }, Math.round(dur * 1000) + 120);
+      }
+    };
+  }
+
+  // Play user's custom BGM if present; otherwise play our mastered 48kHz cinematic ambient bed gently underneath
+  var bgm = hasCustomBgm
+    ? createAmbientBedPlayer('/custom/bgm', 0.62)
+    : createAmbientBedPlayer('/sfx/cinema-bed.wav', 0.24);
+  var disposed = false;
+  var uegDissolved = false;
+  var startupTransparent = false;
+  var skipped = false;
+  var transparentSent = false;
+  var activeFrame = null;
+  var uegFrame = null;
+  var loadWatchdog = null;
+  var chainRevealTimer = null;
+
+  function ensureTransparent() {
+    if (transparentSent) return Promise.resolve();
+    transparentSent = true;
+    return pingMain('transparent');
+  }
+
+  function build550cUrl() {
+    var p = new URLSearchParams();
+    var mode = isChain ? c550Mode : (c550FullStandalone ? 'full' : c550Mode);
+    p.set('mode', mode);
+    p.set('scheme', c550Scheme);
+    p.set('speed', c550Speed);
+    if (isChain) p.set('chain', '1');
+    return '/550c/index.html?' + p.toString();
+  }
+
+  function buildUegUrl() {
+    var p = new URLSearchParams();
+    p.set('name', operatorName);
+    p.set('scope', 'Antigravity · 550W 终端');
+    p.set('issuer', 'UEG 联合政府 · 身份管理局');
+    p.set('valid', '本次会话 · 随登出失效');
+    p.set('level', 'LEVEL 5 · 最高授权');
+    p.set('audio', '0');
+    return '/ueg/ueg.html?' + p.toString();
+  }
+
+  function buildStartupUrl() {
+    var p = new URLSearchParams();
+    p.set('theme', startupTheme);
+    p.set('speed', startupSpeed);
+    p.set('identity', operatorName);
+    p.set('sound', '1');
+    p.set('brand', brand);
+    return '/startup/index.html?' + p.toString();
+  }
+
+  function makeIframe(src, colorScheme, zIndex) {
+    var fr = document.createElement('iframe');
+    fr.setAttribute('allow', 'autoplay');
+    fr.setAttribute('allowtransparency', 'true');
+    fr.setAttribute('title', 'Boot Animation');
+    fr.style.zIndex = String(zIndex);
+    fr.style.colorScheme = colorScheme;
+    fr.src = src;
+    return fr;
+  }
+
+  function focusFrame(fr) {
+    try { if (fr && fr.contentWindow) fr.contentWindow.focus(); } catch (e) {}
+  }
+
+  function finish(wasSkipped) {
+    if (disposed) return;
+    disposed = true;
+    if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null; }
+    if (chainRevealTimer) { clearTimeout(chainRevealTimer); chainRevealTimer = null; }
+    if (bgm) bgm.fadeOutAndStop(wasSkipped ? 220 : 1400);
+
+    if ((uegDissolved || startupTransparent) && !wasSkipped) {
+      pingMain('done');
+      return;
+    }
+
+    ensureTransparent().finally(function () {
+      requestAnimationFrame(function () {
+        root.classList.add(wasSkipped ? 'fade-fast' : 'fade-out');
+        setTimeout(function () {
+          pingMain('done');
+        }, wasSkipped ? 220 : 350);
+      });
+    });
+  }
+
+  function startUegFrame(crossfadeFrom) {
+    if (disposed || uegFrame) return;
+    var fr = makeIframe(buildUegUrl(), 'dark', crossfadeFrom ? 1 : 2);
+    uegFrame = fr;
+    activeFrame = fr;
+    var revealed = false;
+
+    function reveal() {
+      if (revealed || disposed) return;
+      revealed = true;
+      if (chainRevealTimer) { clearTimeout(chainRevealTimer); chainRevealTimer = null; }
+      if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null; }
+      pingMain('ready');
+      if (crossfadeFrom) {
+        crossfadeFrom.style.opacity = '0';
+        setTimeout(function () {
+          try { crossfadeFrom.remove(); } catch (e) {}
+          focusFrame(fr);
+        }, 230);
+      } else {
+        focusFrame(fr);
+      }
+    }
+
+    fr.addEventListener('load', reveal, { once: true });
+    fr.addEventListener('error', function () { finish(true); }, { once: true });
+    root.appendChild(fr);
+    if (crossfadeFrom) {
+      chainRevealTimer = setTimeout(reveal, 1100);
+    } else {
+      loadWatchdog = setTimeout(function () { if (!revealed) finish(true); }, 4500);
+    }
+  }
+
+  window.addEventListener('message', function (ev) {
+    if (disposed) return;
+    var d = ev.data;
+    if (d === 'ag-550c:skip' || d === 'ag-startup:skip' || d === 'ueg:skip') {
+      skipped = true;
+      finish(true);
+      return;
+    }
+    if (d === 'ag-550c:fade-start') {
+      finish(false);
+      return;
+    }
+    if (d === 'ag-startup:fade-start') {
+      startupTransparent = true;
+      root.style.background = 'transparent';
+      ensureTransparent();
+      return;
+    }
+    if (d === 'ag-550c:chain-ready') {
+      if (skipped || !isChain) { finish(true); return; }
+      root.style.background = '#050506';
+      startUegFrame(activeFrame);
+      return;
+    }
+    if (d === 'ag-550c:done' || d === 'ag-startup:done' || d === 'ueg:done') {
+      finish(skipped);
+      return;
+    }
+    if (d === 'ueg:finale-ready') {
+      root.style.background = 'transparent';
+      ensureTransparent();
+      return;
+    }
+    if (d === 'ueg:dissolve-start') {
+      uegDissolved = true;
+      root.style.background = 'transparent';
+      root.style.pointerEvents = 'none';
+      ensureTransparent();
+      return;
+    }
+    if (d === 'ueg:gesture') {
+      if (bgm) bgm.resume();
+    }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      skipped = true;
+      finish(true);
+    }
+  }, true);
+
+  // Mount initial engine frame immediately
+  if (engine === 'ueg') {
+    startUegFrame(null);
+  } else if (engine === 'startup') {
+    var frSta = makeIframe(buildStartupUrl(), startupTheme, 2);
+    activeFrame = frSta;
+    var staLoaded = false;
+    frSta.addEventListener('load', function () {
+      staLoaded = true;
+      if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null; }
+      pingMain('ready');
+      focusFrame(frSta);
+    }, { once: true });
+    frSta.addEventListener('error', function () { finish(true); }, { once: true });
+    root.appendChild(frSta);
+    loadWatchdog = setTimeout(function () { if (!staLoaded) finish(true); }, 4500);
+  } else {
+    var fr550 = makeIframe(build550cUrl(), 'dark', 2);
+    activeFrame = fr550;
+    var c550Loaded = false;
+    fr550.addEventListener('load', function () {
+      c550Loaded = true;
+      if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null; }
+      pingMain('ready');
+      focusFrame(fr550);
+    }, { once: true });
+    fr550.addEventListener('error', function () { finish(true); }, { once: true });
+    root.appendChild(fr550);
+    loadWatchdog = setTimeout(function () { if (!c550Loaded) finish(true); }, 4500);
+  }
+})();
+</script>
+</body>
+</html>

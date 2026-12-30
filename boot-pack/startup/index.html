@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Antigravity · 550W MOSS Startup</title>
+<link rel="stylesheet" href="splash.css">
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+  }
+</style>
+</head>
+<body>
+<script src="../sfx/cinema-sfx.js"></script>
+<script>
+(function () {
+  'use strict';
+  if (window.CinemaSfx) {
+    window.CinemaSfx.preload([
+      'c550-confirm-lock',
+      'ueg-seal-open',
+      'ueg-verify-granted',
+      'moss-v05-boot',
+      'moss-v05-ueg-verify',
+      'moss-v05-ueg-granted',
+      'moss-v05-welcome'
+    ]);
+  }
+  var params = new URLSearchParams(window.location.search);
+  var theme = params.get('theme') === 'light' ? 'light' : 'dark';
+  var rawSpeed = Number(params.get('speed'));
+  var speed = (Number.isFinite(rawSpeed) && rawSpeed > 0) ? Math.min(3, Math.max(0.5, rawSpeed)) : 1;
+  var identity = (params.get('identity') || 'OPERATOR').slice(0, 48);
+  var soundOn = params.get('sound') !== '0';
+  var brand = params.get('brand') === 'antigravity' ? 'antigravity' : 'moss';
+
+  // Single continuous geometric SVG path so assembleLogo() stroke-draw animation works seamlessly
+  var MOSS_MARK_PATH =
+    'M25 3 A22 22 0 1 0 25 47 A22 22 0 1 0 25 3 Z ' +
+    'M25 9 A16 16 0 1 1 25 41 A16 16 0 1 1 25 9 Z ' +
+    'M25 16 A9 9 0 1 0 25 34 A9 9 0 1 0 25 16 Z ' +
+    'M25 21.5 A3.5 3.5 0 1 1 25 28.5 A3.5 3.5 0 1 1 25 21.5 Z ' +
+    'M25 3 L25 9 M25 41 L25 47 M3 25 L9 25 M41 25 L47 25';
+
+  var AG_MARK_PATH =
+    'M25 5 L45 43 L37 43 L25 19 L13 43 L5 43 Z ' +
+    'M16.5 33 L33.5 33 L30.5 27.5 L19.5 27.5 Z';
+
+  if (brand === 'antigravity') {
+    window.__DSH_STARTUP__ = {
+      enabled: true,
+      mode: 'always',
+      theme: theme,
+      speed: speed,
+      requireInteraction: false,
+      allowSkip: true,
+      sound: soundOn,
+      soundVolume: 0.45,
+      voice: false,
+      voiceCue: false,
+      sfx: 'audio',
+      identity: identity,
+      identityId: 'AG-01',
+      accessLevel: 'OMEGA',
+      brand1: 'ANTIGRAVITY',
+      brand2: 'SYNTHESIZE INTELLIGENCE',
+      brand3a: 'WORKSPACE',
+      brand3b: 'OS',
+      orgZh: '反重力终端',
+      orgEn: 'ANTIGRAVITY',
+      orgSub: 'AGENTIC COMMAND INTERFACE',
+      welcomeBox: 'ANTIGRAVITY',
+      footer: 'POWERED BY ANTIGRAVITY',
+      logoPath: AG_MARK_PATH,
+      logoLabel: 'A N T I G R A V I T Y',
+      welcomeLogoLabel: 'A N T I G R A V I T Y  ·  W O R K S P A C E',
+      accent: '#22b8ff',
+      glitchA: '#ff3b30',
+      glitchB: '#22b8ff'
+    };
+  } else {
+    window.__DSH_STARTUP__ = {
+      enabled: true,
+      mode: 'always',
+      theme: theme,
+      speed: speed,
+      requireInteraction: false,
+      allowSkip: true,
+      sound: soundOn,
+      soundVolume: 0.45,
+      voice: false,
+      voiceCue: false,
+      sfx: 'audio',
+      identity: identity,
+      identityId: '550W-01',
+      accessLevel: 'LEVEL 5',
+      brand1: 'UEG · 550W',
+      brand2: 'SYNTHESIZE INTELLIGENCE',
+      brand3a: 'MOSS',
+      brand3b: 'OS',
+      orgZh: '地球联合政府',
+      orgEn: 'ANTIGRAVITY',
+      orgSub: '550W QUANTUM TERMINAL',
+      welcomeBox: 'ANTIGRAVITY · MOSS',
+      footer: 'POWERED BY 550W · ANTIGRAVITY',
+      logoPath: MOSS_MARK_PATH,
+      logoLabel: '5 5 0 W  ·  M O S S',
+      welcomeLogoLabel: 'U E G  ·  5 5 0 W  ·  M O S S',
+      accent: '#ff4d2d',
+      glitchA: '#ff3b30',
+      glitchB: '#22b8ff'
+    };
+  }
+
+  // Fallback listener in case splash finishes via custom event
+  window.addEventListener('dsh-startup:done', function () {
+    try {
+      if (window.parent && window.parent !== window) window.parent.postMessage('ag-startup:done', '*');
+    } catch (e) {}
+  });
+})();
+</script>
+<script src="splash.js"></script>
+</body>
+</html>
