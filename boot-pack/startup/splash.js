@@ -142,7 +142,7 @@
       action: 'confirm',
       btnZh: '确认身份',
       btnEn: 'CONFIRM IDENTITY',
-      hold: 700,
+      hold: 1150,
       progress: 0.5
     },
     {
@@ -167,7 +167,7 @@
       logEn: 'READING PERMISSION SET',
       badge: 'READ',
       action: 'auto',
-      hold: 1200,
+      hold: 1680,
       progress: 0.8,
       hex: true
     },

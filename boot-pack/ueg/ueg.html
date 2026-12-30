@@ -2776,7 +2776,7 @@ function resetBars() {
     playLine(2)   // 第 2 句：Five-five-zero-C is verifying your identity.（与终端同时起）
     window.setTimeout(() => {
       if (!skipped && window.CinemaSfx) window.CinemaSfx.playVoice('moss-v05-ueg-verify', { gain: 0.96, duck: 0.72 })
-    }, 260)
+    }, 80)
     //    同一颗 canvas 搬家，自转相位连续，看起来就是同一颗地球飞过去。
     const layer = document.getElementById('globeLayer')
     const first = layer.getBoundingClientRect()
@@ -2835,7 +2835,7 @@ function resetBars() {
           playLine(3)   // 第 3 句：Access permit issued.（终端读完时）
           window.setTimeout(() => {
             if (!skipped && window.CinemaSfx) window.CinemaSfx.playVoice('moss-v05-ueg-env', { gain: 0.96, duck: 0.72 })
-          }, 180)
+          }, 920)
           resolve()
           return
         }
@@ -2848,11 +2848,11 @@ function resetBars() {
         const ratio = cursor / roster.length
         cmpBar.style.inset = `0 ${String((1 - ratio) * 100)}% 0 0`
         cmpPct.textContent = `${String(Math.round(ratio * 100))}%`
-      }, 75)
+      }, 85)
     })
     await feedDone
-    // ⑤ 正在检查登录环境：进度条 0 → 100（这一拍不再配语音，台本已精简到 5 句）
-    const total = 4200
+    // ⑤ 正在检查登录环境：进度条 0 → 100（留足自然呼吸停顿，与 env 语音及核验盖章严丝合缝）
+    const total = 4800
     const started = performance.now()
     await new Promise((done) => {
       const step = () => {
@@ -2915,8 +2915,8 @@ settleBars()
     playLine(4)   // 第 4 句：Verification complete. Identity confirmed.
     window.setTimeout(() => {
       if (!skipped && window.CinemaSfx) window.CinemaSfx.playVoice('moss-v05-ueg-granted', { gain: 0.98, duck: 0.70 })
-    }, 140)
-    await wait(1320)
+    }, 160)
+    await wait(1620)
     // ⑦ 柔滑退场终端与卡片（带轻微方向位移动量）；地球那一列保留占位，
     //    右侧文字也先解开 l-line 动画锁定再淡出，不再一瞬间硬切消失。
     const colL = document.querySelector('.colL')

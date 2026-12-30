@@ -430,7 +430,7 @@ async function phaseBoot(){
   await type("[550C] 安全围栏：被绕过。", "sys");
   mainLine("");
   await type("[550C] 等待技术人员授权。", "warn");
-  await sleep(80);
+  await sleep(420);
 }
 
 async function phaseAuth(){
@@ -629,7 +629,7 @@ async function phaseArm(){
   await type("[550C] ⚠ 执行紧急动力关闭程序。", "warn");
   await sleep(40);
   openWindow({
-    name:"EMERGENCY DISARM", icon:"⏻", kind:"danger", pos:"center", duration:1700, status:"CONFIRMATION REQUIRED",
+    name:"EMERGENCY DISARM", icon:"⏻", kind:"danger", pos:"center", duration:2400, status:"CONFIRMATION REQUIRED",
     content:`<div class="wp-meter"><span class="big" style="color:var(--red-b)">47</span><span class="unit">MOTORS WILL BE DISARMED</span></div><div class="wp-div"></div>${kvRows([["COMMAND","MAV_CMD_ARM_DISARM (400)"],["PARAM1","0 · DISARM","bad"],["PARAM2","0 · NORMAL"],["TARGET","ALL NODES · 47","warn"]])}<div class="wp-note">紧急关车将切断所有无人机电机动力。此操作不可逆。</div><div class="wp-btns"><button class="wp-btn-b">ABORT</button><button class="wp-btn-b primary">CONFIRM</button></div>`
   });
   if (window.CinemaSfx) {
@@ -651,6 +651,7 @@ async function phaseArm(){
   await type("[550C] 授权：550C。", "sys");
   await type("[550C] 结果：成功。", "sys");
   mainLine("");
+  await sleep(2350);
 }
 
 async function phaseFinish(){
