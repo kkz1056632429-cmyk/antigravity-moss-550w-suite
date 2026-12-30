@@ -142,7 +142,7 @@
       action: 'confirm',
       btnZh: '确认身份',
       btnEn: 'CONFIRM IDENTITY',
-      hold: 1150,
+      hold: 1480,
       progress: 0.5
     },
     {
@@ -167,7 +167,7 @@
       logEn: 'READING PERMISSION SET',
       badge: 'READ',
       action: 'auto',
-      hold: 1680,
+      hold: 2150,
       progress: 0.8,
       hex: true
     },
@@ -1592,7 +1592,7 @@
             audio.confirm()
             ui.caret.classList.remove('dsu-on')
             return spoke
-          }).then(function () { return wait(ms(320)) })
+          }).then(function () { return wait(ms(Math.max(320, step.hold || 320))) })
         }
         if (step.hex) {
           return spoke.then(holdFor).then(function () { stopHex() })
@@ -1720,7 +1720,7 @@
       .then(function () {
         ui.flash.style.transition = 'opacity ' + ms(340) + 'ms cubic-bezier(0.4, 0, 0.2, 1)'
         ui.flash.style.opacity = '0'
-        return wait(620)
+        return wait(1150)
       })
       /* 欢迎语没播完就不揭幕（素材缺失时这个 Promise 立刻 resolve，不影响节奏） */
       .then(function () { return welcome })

@@ -511,6 +511,7 @@ async function phaseTunnel(){
   await type("[550C-INFER] 切换旁路注入。写入 550C 临时根证书。", "inf");
   await type("[550C] 鉴权旁路成功。获得调度核心写权限。", "sys");
   mainLine("");
+  await sleep(650);
 }
 
 async function phaseIsolate(){
@@ -530,6 +531,7 @@ async function phaseIsolate(){
   await type("[550C] 载荷控制锁死，仅保留降落必要权限。", "sys");
   await type("[550C] 解除非法自毁预置，保留安全自毁逻辑。", "sys");
   mainLine("");
+  await sleep(750);
 }
 
 async function phaseRewrite(){
@@ -651,7 +653,7 @@ async function phaseArm(){
   await type("[550C] 授权：550C。", "sys");
   await type("[550C] 结果：成功。", "sys");
   mainLine("");
-  await sleep(2350);
+  await sleep(2280);
 }
 
 async function phaseFinish(){
@@ -671,7 +673,7 @@ async function phaseFinish(){
   $("#app").classList.add("handoff");
   $("#final").classList.add("show");
   if (window.CinemaSfx) window.CinemaSfx.play('ueg-verify-granted', { gain: 0.76 });
-  await sleep(2750);
+  await sleep(3100);
 }
 
 async function run(){
