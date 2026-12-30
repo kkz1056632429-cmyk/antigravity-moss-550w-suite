@@ -2488,6 +2488,7 @@ var barsSettleAt = 0
       'ueg-particle-dissolve',
       'moss-v05-ueg-init',
       'moss-v05-ueg-verify',
+      'moss-v05-ueg-env',
       'moss-v05-ueg-granted',
       'moss-v05-welcome'
     ])
@@ -2832,6 +2833,9 @@ function resetBars() {
           document.getElementById('idState').textContent = '比对完成'
           if (window.CinemaSfx) window.CinemaSfx.play('ueg-permit-lock', { gain: 0.68 })
           playLine(3)   // 第 3 句：Access permit issued.（终端读完时）
+          window.setTimeout(() => {
+            if (!skipped && window.CinemaSfx) window.CinemaSfx.playVoice('moss-v05-ueg-env', { gain: 0.96, duck: 0.72 })
+          }, 180)
           resolve()
           return
         }

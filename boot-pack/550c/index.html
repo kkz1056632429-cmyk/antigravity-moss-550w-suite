@@ -114,12 +114,16 @@
       'ueg-verify-granted',
       'c550-confirm-lock',
       'moss-v05-boot',
+      'moss-v05-chain-boot',
+      'moss-v05-c550-simple',
       'moss-v05-override',
+      'moss-v05-c550-rewrite',
+      'moss-v05-c550-disarm',
       'moss-v05-ready'
     ]);
   }
   var CANCELLED = Symbol('ag-550c-cancelled');
-  var show = createShow(stage, { mode: mode, speed: speed, cancelled: CANCELLED });
+  var show = createShow(stage, { mode: mode, speed: speed, chain: chain, cancelled: CANCELLED });
   var ended = false;
   var skipPill = document.getElementById('skip-pill');
 

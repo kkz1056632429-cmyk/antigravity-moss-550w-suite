@@ -180,7 +180,7 @@
       logEn: 'PERMISSION AUTHORIZED',
       badge: 'VERIFY',
       action: 'auto',
-      hold: 1600,
+      hold: 2680,
       progress: 0.93,
       reticle: true
     }
@@ -1461,7 +1461,7 @@
         audio.rise()
         if (window.CinemaSfx && C.sound !== false) {
           window.CinemaSfx.play('ueg-seal-open', { gain: 0.58 })
-          window.CinemaSfx.playVoice('moss-v05-boot', { gain: 0.96, duck: 0.74 })
+          window.CinemaSfx.playVoice('moss-v05-sta-boot', { gain: 0.96, duck: 0.74 })
         }
         return wait(240)
       })
@@ -1543,10 +1543,11 @@
         setSubtitle(step.log, step.logEn)
         audio.step()
         if (window.CinemaSfx && C.sound !== false) {
-          if (i === 1) window.CinemaSfx.playVoice('moss-v05-ueg-verify', { gain: 0.96, duck: 0.74 })
+          if (i === 0) window.CinemaSfx.playVoice('moss-v05-sta-auth', { gain: 0.96, duck: 0.74 })
+          if (i === 2) window.CinemaSfx.playVoice('moss-v05-sta-read', { gain: 0.96, duck: 0.74 })
           if (i === 4) {
             window.CinemaSfx.play('ueg-verify-granted', { gain: 0.68 })
-            window.CinemaSfx.playVoice('moss-v05-ueg-granted', { gain: 0.98, duck: 0.72 })
+            window.CinemaSfx.playVoice('moss-v05-sta-verified', { gain: 0.98, duck: 0.72 })
           }
         }
         /* 语音在这里起头，但**不阻塞**下面的文字渐显 —— 两者同时发生 */
@@ -1687,7 +1688,7 @@
         /* 欢迎文案亮起的同一刻开口 —— 早于画面会让人以为「话没说完画面就跳了」 */
         welcome = voice.line(null, null, 'line-6')
         if (window.CinemaSfx && C.sound !== false) {
-          window.CinemaSfx.playVoice('moss-v05-welcome', { gain: 1.0, duck: 0.72 })
+          window.CinemaSfx.playVoice('moss-v05-sta-welcome', { gain: 1.0, duck: 0.72 })
         }
         return wait(420)
       })

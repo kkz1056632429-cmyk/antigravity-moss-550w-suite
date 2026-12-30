@@ -15,6 +15,7 @@
  */
 function createShow(stage, options) {
   const mode = options.mode === 'full' ? 'full' : 'simple';
+  const isChain = Boolean(options.chain);
   const playbackRate = Number.isFinite(options.speed) && options.speed > 0 ? options.speed : 1;
   const CANCELLED = options.cancelled;
   let cancelled = false;
@@ -124,9 +125,9 @@ function createShow(stage, options) {
     const totalMs = playBoot();
     await sleep(totalMs + 140);
     if (mode === 'simple') {
-      // Simple mode: the logo draw-in IS the show. Let MOSS finish her boot line cleanly
-      // before crossfading into UEG (chain) or dissolving into the workspace.
-      await sleep(1280);
+      // Simple mode: the logo draw-in IS the show. Let MOSS finish her tailored line cleanly
+      // before crossfading into UEG (chain) or opening the optical shutter into the workspace.
+      await sleep(isChain ? 2450 : 1650);
       return;
     }
     const boot = $("#boot");
@@ -154,9 +155,12 @@ function playBoot(){
   later(() => {
     if (window.CinemaSfx) {
       const vRate = Math.min(1.16, Math.max(0.96, 1 + (playbackRate - 1) * 0.22));
-      window.CinemaSfx.playVoice('moss-v05-boot', { gain: 0.98, rate: vRate, duck: 0.72 });
+      const bootCue = (mode === 'simple')
+        ? (isChain ? 'moss-v05-chain-boot' : 'moss-v05-c550-simple')
+        : 'moss-v05-boot';
+      window.CinemaSfx.playVoice(bootCue, { gain: 0.98, rate: vRate, duck: 0.72 });
     }
-  }, 360);
+  }, 320);
   const logo = stage.querySelector('#logo');
   const bootText = stage.querySelector('#bootText');
   const paths = Array.from(logo.querySelectorAll('path'));
@@ -557,6 +561,10 @@ async function phaseRewrite(){
   $("#w-tele").appendChild(board);
   workspace.classList.remove("rewrite-out");
   workspace.classList.add("rewriting");
+  if (window.CinemaSfx) {
+    const vRate = Math.min(1.16, Math.max(0.96, 1 + (playbackRate - 1) * 0.22));
+    window.CinemaSfx.playVoice('moss-v05-c550-rewrite', { gain: 0.96, rate: vRate, duck: 0.72 });
+  }
   const count = board.querySelector("strong");
   const track = board.querySelector(".ov-track i");
   const focus = board.querySelector(".ov-focus b");
@@ -624,6 +632,10 @@ async function phaseArm(){
     name:"EMERGENCY DISARM", icon:"⏻", kind:"danger", pos:"center", duration:1700, status:"CONFIRMATION REQUIRED",
     content:`<div class="wp-meter"><span class="big" style="color:var(--red-b)">47</span><span class="unit">MOTORS WILL BE DISARMED</span></div><div class="wp-div"></div>${kvRows([["COMMAND","MAV_CMD_ARM_DISARM (400)"],["PARAM1","0 · DISARM","bad"],["PARAM2","0 · NORMAL"],["TARGET","ALL NODES · 47","warn"]])}<div class="wp-note">紧急关车将切断所有无人机电机动力。此操作不可逆。</div><div class="wp-btns"><button class="wp-btn-b">ABORT</button><button class="wp-btn-b primary">CONFIRM</button></div>`
   });
+  if (window.CinemaSfx) {
+    const vRate = Math.min(1.16, Math.max(0.96, 1 + (playbackRate - 1) * 0.22));
+    window.CinemaSfx.playVoice('moss-v05-c550-disarm', { gain: 0.98, rate: vRate, duck: 0.70 });
+  }
   await type("[550C] 发送 MAV_CMD_COMPONENT_ARM_DISARM (400) 至所有节点。", "warn");
   await type("[550C] 参数：param1=0 (DISARM), param2=0 (Normal)。", "warn");
   await sleep(60);
@@ -658,7 +670,7 @@ async function phaseFinish(){
   $("#app").classList.add("handoff");
   $("#final").classList.add("show");
   if (window.CinemaSfx) window.CinemaSfx.play('ueg-verify-granted', { gain: 0.76 });
-  await sleep(2250);
+  await sleep(2750);
 }
 
 async function run(){

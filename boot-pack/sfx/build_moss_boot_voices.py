@@ -1,14 +1,15 @@
 """
-Build custom MOSS v2 (05_电影近场干声精调版 DSP recipe) boot voice pack
+Build custom MOSS v2 (05_电影近场干声精调版 DSP recipe) 17-clip scene-matched boot voice pack
 for Antigravity x The Wandering Earth 2 (550W / MOSS) boot animations.
 
-Mastered at 48 kHz 16-bit stereo WAV (~-16.8 dBFS active RMS, -1.2 dBFS ceiling)
+Mastered at 48 kHz 16-bit stereo WAV (~-16.5 dBFS active RMS, -1.2 dBFS ceiling)
 to blend seamlessly inside CinemaSfx alongside the 10 cinema convolution SFX tracks.
 
 Usage:
-    python build_moss_boot_voices.py [OperatorName] [--resynth] [--sync-runtime]
+    python build_moss_boot_voices.py [OperatorName] [--resynth] [--sync-runtime] [--audit-reel PATH]
 """
 import asyncio
+import hashlib
 import json
 import math
 import os
@@ -25,7 +26,7 @@ SFX_DIR = SCRIPT_DIR
 RUNTIME_DATA_DIR = os.path.join(os.path.expanduser("~"), ".gemini", "antigravity", "scratch", "ag-sidebar-quota")
 RUNTIME_SFX_DIR = os.path.join(RUNTIME_DATA_DIR, "boot-pack", "sfx")
 PREFS_PATH = os.path.join(RUNTIME_DATA_DIR, "prefs.json")
-TMP_DIR = os.path.join(tempfile.gettempdir(), "moss_boot_voice_cache")
+TMP_DIR = os.path.join(tempfile.gettempdir(), "moss_boot_voice_cache_v2")
 os.makedirs(SFX_DIR, exist_ok=True)
 os.makedirs(TMP_DIR, exist_ok=True)
 
@@ -35,24 +36,45 @@ RATE = "-4%"
 PITCH = "-7Hz"
 
 
-def load_operator_name() -> str:
-    positional = [a.strip() for a in sys.argv[1:] if not a.startswith("--") and a.strip()]
-    if positional:
-        return positional[0]
-    try:
-        with open(PREFS_PATH, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        name = str(data.get("operatorName", "")).strip()
-        if name:
-            return name
-    except Exception:
-        pass
-    return "操作员"
+def parse_args():
+    args = sys.argv[1:]
+    positional = []
+    resynth = False
+    sync_runtime = False
+    audit_reel = ""
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--resynth":
+            resynth = True
+        elif a == "--sync-runtime":
+            sync_runtime = True
+        elif a == "--audit-reel" and i + 1 < len(args):
+            audit_reel = args[i + 1]
+            i += 1
+        elif not a.startswith("--") and a.strip():
+            positional.append(a.strip())
+        i += 1
+    op = positional[0] if positional else ""
+    if not op:
+        try:
+            with open(PREFS_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            name = str(data.get("operatorName", "")).strip()
+            if name:
+                op = name
+        except Exception:
+            pass
+    if not op:
+        op = "操作员"
+    return op, resynth, sync_runtime, audit_reel
 
 
 def decode_mp3_mono(mp3_path: str) -> np.ndarray:
-    decoded = miniaudio.decode_file(
-        mp3_path,
+    with open(mp3_path, "rb") as f:
+        raw_bytes = f.read()
+    decoded = miniaudio.decode(
+        raw_bytes,
         output_format=miniaudio.SampleFormat.FLOAT32,
         nchannels=1,
         sample_rate=SR,
@@ -135,7 +157,7 @@ def de_ess(mono, thresh_db=-23.0, ratio=3.0):
     return mono - sib * red * 0.65
 
 
-def sculpt_pauses(mono, comma_ms=220, period_ms=390):
+def sculpt_pauses(mono, comma_ms=215, period_ms=370):
     hop = int(0.01 * SR)
     nf = len(mono) // hop
     if nf < 4:
@@ -227,8 +249,8 @@ def convolve_stereo(sig, ir, wet=0.065):
     return dry * (1.0 - wet * 0.30) + wet_sig * wet
 
 
-def process_moss_05(raw_mono: np.ndarray, ir_near: np.ndarray, comma_ms=220, period_ms=390) -> np.ndarray:
-    """Near-field cinema MOSS DSP chain: drain <240Hz chest warmth, polish 500-2500Hz core & 4.2kHz icy air."""
+def process_moss_05(raw_mono: np.ndarray, ir_near: np.ndarray, comma_ms=215, period_ms=370) -> np.ndarray:
+    """Exact 05_电影近场干声精调版 DSP chain with tight leading edge for instant frame sync."""
     base = sculpt_pauses(raw_mono, comma_ms=comma_ms, period_ms=period_ms)
     v = fft_eq(
         base,
@@ -277,35 +299,80 @@ def process_moss_05(raw_mono: np.ndarray, ir_near: np.ndarray, comma_ms=220, per
     return v
 
 
-async def main():
-    op = load_operator_name()
-    sync_runtime = "--sync-runtime" in sys.argv
-    print(f"Building custom MOSS v05 boot voice pack for operator: {op}")
-    lines = [
-        ("moss-v05-boot", "五五零W，MOSS已上线。"),
-        ("moss-v05-override", "权限已确认，开始接管系统。"),
-        ("moss-v05-ready", f"{op}，您好。系统已就绪。"),
-        ("moss-v05-ueg-init", "地球联合政府终端，已连接。"),
-        ("moss-v05-ueg-verify", "五五零W，正在核验您的身份。"),
-        ("moss-v05-ueg-granted", "身份核验通过。"),
-        ("moss-v05-welcome", f"{op}，您好。欢迎回来。"),
+def build_line_table(op: str):
+    return [
+        # --- 550C + UEG 连播片头 & 550C 极简模式 ---
+        ("moss-v05-chain-boot", "五五零W核心唤醒，正在桥接联合政府。"),
+        ("moss-v05-c550-simple", f"{op}，您好。五五零W已就绪。"),
+        # --- 550C 原版完整终端（47 节点无人机集群紧急接管） ---
+        ("moss-v05-boot", "智能量子计算机五五零W，已上线。"),
+        ("moss-v05-override", "授权确认。正在写入临时根证书，接管失控集群。"),
+        ("moss-v05-c550-rewrite", "四十七个节点开始覆写，异常链路已隔离回滚。"),
+        ("moss-v05-c550-disarm", "校验通过。切断全集群动力，进入安全锁定。"),
+        ("moss-v05-ready", f"{op}，您好。系统重写完成，控制权已移交。"),
+        # --- UEG 一镜到底（三幕身份核验 + 流浪地球破幕） ---
+        ("moss-v05-ueg-init", "地球联合政府安全网关，已接入。"),
+        ("moss-v05-ueg-verify", "五五零W正在检索名录，核验您的身份。"),
+        ("moss-v05-ueg-env", "档案匹配成功，正在扫描登录环境。"),
+        ("moss-v05-ueg-granted", "核验通过。最高访问许可已签发。"),
+        ("moss-v05-welcome", f"{op}，您好。欢迎回到地球联合政府。"),
+        # --- 极简档案一镜到底（6 步瑞士档案启动序列） ---
+        ("moss-v05-sta-boot", "档案终端自检完成。"),
+        ("moss-v05-sta-auth", "请求访问许可，核对操作员档案。"),
+        ("moss-v05-sta-read", "通道已建立，开始读取权限。"),
+        ("moss-v05-sta-verified", "权限读取完毕，核验通过。"),
+        ("moss-v05-sta-welcome", f"{op}，您好。档案工作区已展开。"),
     ]
 
-    ir_near = make_near_ir()
-    for key, text in lines:
-        mp3_path = os.path.join(TMP_DIR, f"{key}_{abs(hash(text)) % 100000}.mp3")
-        wav_path = os.path.join(SFX_DIR, f"{key}.wav")
-        if "--resynth" in sys.argv or not os.path.exists(mp3_path):
+
+async def synth_with_retry(text: str, out_mp3: str, max_attempts: int = 4):
+    last_err = None
+    for attempt in range(1, max_attempts + 1):
+        try:
             comm = edge_tts.Communicate(text=text, voice=VOICE, rate=RATE, pitch=PITCH)
-            await comm.save(mp3_path)
+            await comm.save(out_mp3)
+            if os.path.exists(out_mp3) and os.path.getsize(out_mp3) > 512:
+                return
+        except Exception as err:
+            last_err = err
+            if attempt < max_attempts:
+                await asyncio.sleep(1.5 * attempt)
+    raise RuntimeError(f"edge-tts failed after {max_attempts} attempts: {last_err}")
+
+
+async def main():
+    op, force_synth, sync_runtime, audit_reel = parse_args()
+    print(f"Building 17-clip scene-matched MOSS v05 boot voice pack for operator: {op}")
+    lines = build_line_table(op)
+
+    ir_near = make_near_ir()
+    reel_chunks = []
+    gap = np.zeros((int(0.32 * SR), 2), dtype=np.float64)
+
+    for key, text in lines:
+        digest = hashlib.md5(f"{VOICE}|{RATE}|{PITCH}|{text}".encode("utf-8")).hexdigest()[:10]
+        cache_name = f"{key}_{digest}.mp3"
+        mp3_path = os.path.join(TMP_DIR, cache_name)
+        wav_path = os.path.join(SFX_DIR, f"{key}.wav")
+        if force_synth or not os.path.exists(mp3_path):
+            await synth_with_retry(text, mp3_path)
+            await asyncio.sleep(0.35)
         raw = decode_mp3_mono(mp3_path)
         out = process_moss_05(raw, ir_near)
         save_wav_stereo(wav_path, out)
         if sync_runtime and os.path.isdir(RUNTIME_SFX_DIR) and os.path.abspath(RUNTIME_SFX_DIR) != os.path.abspath(SFX_DIR):
             shutil.copy2(wav_path, os.path.join(RUNTIME_SFX_DIR, f"{key}.wav"))
+        if audit_reel:
+            reel_chunks.append(out)
+            reel_chunks.append(gap)
         rms = 20.0 * math.log10(np.sqrt(np.mean(out ** 2)) + 1e-12)
         pk = 20.0 * math.log10(np.max(np.abs(out)) + 1e-12)
-        print(f"OK  {key + '.wav':26s} dur={len(out)/SR:4.2f}s  rms={rms:5.1f}dB  peak={pk:4.1f}dB  | {text}")
+        print(f"OK  {key + '.wav':28s} dur={len(out)/SR:4.2f}s  rms={rms:5.1f}dB  peak={pk:4.1f}dB  | {text}")
+
+    if audit_reel and reel_chunks:
+        os.makedirs(os.path.dirname(os.path.abspath(audit_reel)), exist_ok=True)
+        save_wav_stereo(audit_reel, np.concatenate(reel_chunks, axis=0))
+        print(f"Saved audit reel: {audit_reel}")
 
 
 if __name__ == "__main__":
