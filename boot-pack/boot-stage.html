@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <title>550W MOSS Boot Stage</title>
 <style>
+  :root {
+    --hs-bg: #050403;
+    --hs-accent: #ffc043;
+    --hs-accent-glow: rgba(255, 192, 67, 0.56);
+    --hs-accent-soft: rgba(255, 192, 67, 0.14);
+    --hs-core: #e61e2a;
+  }
   html, body {
     margin: 0;
     padding: 0;
@@ -15,22 +22,33 @@
   #stage-root {
     position: fixed;
     inset: 0;
+    z-index: 1;
     overflow: hidden;
     opacity: 1;
     transform: scale(1);
     transform-origin: center center;
-    will-change: opacity, transform;
-    transition: opacity 340ms cubic-bezier(.22, 1, .36, 1), transform 340ms cubic-bezier(.22, 1, .36, 1);
+    will-change: opacity, transform, filter;
+    transition:
+      opacity 340ms cubic-bezier(.22, 1, .36, 1),
+      transform 340ms cubic-bezier(.22, 1, .36, 1),
+      filter 240ms ease;
+  }
+  #stage-root.shutter-dissolve {
+    opacity: 0;
+    transform: scale(1.022);
+    filter: blur(2.5px);
+    transition-duration: 210ms;
+    pointer-events: none;
   }
   #stage-root.fade-out {
     opacity: 0;
-    transform: scale(1.012);
+    transform: scale(1.016);
     pointer-events: none;
   }
   #stage-root.fade-fast {
-    transition-duration: 210ms;
+    transition-duration: 200ms;
     opacity: 0;
-    transform: scale(1.006);
+    transform: scale(1.008);
     pointer-events: none;
   }
   #stage-root iframe {
@@ -44,10 +62,210 @@
     opacity: 1;
     transition: opacity 220ms ease;
   }
+
+  /* ===== Cinema Dual-Blade 550W Optical Shutter Handoff ===== */
+  #handoff-shutter {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: none;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  #handoff-shutter.hs-mounted {
+    display: block;
+  }
+  .hs-blade {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 50.25%;
+    background:
+      repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.018) 0px,
+        rgba(255, 255, 255, 0.018) 1px,
+        transparent 1px,
+        transparent 4px
+      ),
+      var(--hs-bg);
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+    will-change: transform, opacity;
+    transition:
+      opacity 185ms cubic-bezier(.3, 0, .2, 1),
+      transform 680ms cubic-bezier(.22, 1, .36, 1);
+  }
+  .hs-top {
+    top: 0;
+    border-bottom: 1.5px solid var(--hs-accent);
+    box-shadow:
+      0 1px 16px var(--hs-accent-glow),
+      0 14px 44px rgba(0, 0, 0, 0.52);
+  }
+  .hs-bot {
+    bottom: 0;
+    border-top: 1.5px solid var(--hs-accent);
+    box-shadow:
+      0 -1px 16px var(--hs-accent-glow),
+      0 -14px 44px rgba(0, 0, 0, 0.52);
+  }
+  .hs-top::after,
+  .hs-bot::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 28px;
+    pointer-events: none;
+  }
+  .hs-top::after {
+    bottom: 0;
+    background: linear-gradient(to top, var(--hs-accent-soft), transparent);
+  }
+  .hs-bot::after {
+    top: 0;
+    background: linear-gradient(to bottom, var(--hs-accent-soft), transparent);
+  }
+
+  /* Precision horizontal laser slit that ignites across center right before split */
+  .hs-seam {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 2px;
+    margin-top: -1px;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      var(--hs-accent) 18%,
+      #ffffff 50%,
+      var(--hs-accent) 82%,
+      transparent 100%
+    );
+    box-shadow:
+      0 0 12px var(--hs-accent-glow),
+      0 0 28px var(--hs-accent-glow);
+    opacity: 0;
+    transform: scaleX(0.05);
+    will-change: transform, opacity;
+    transition:
+      transform 190ms cubic-bezier(.16, 1, .3, 1),
+      opacity 180ms ease;
+  }
+
+  /* Soft optical iris vignette that eases Dark -> Light/Dark workspace exposure */
+  .hs-vignette {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(
+      ellipse 72% 62% at 50% 50%,
+      rgba(5, 5, 6, 0.08) 0%,
+      rgba(5, 5, 6, 0.42) 62%,
+      rgba(5, 5, 6, 0.72) 100%
+    );
+    opacity: 0;
+    will-change: opacity;
+    transition: opacity 720ms cubic-bezier(.22, 1, .36, 1);
+  }
+
+  /* Minimal Swiss micro-telemetry chip etched onto upper shutter lip (rides cleanly up with blade) */
+  .hs-tag {
+    position: absolute;
+    left: 50%;
+    bottom: 14px;
+    transform: translate3d(-50%, 5px, 0);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 11px;
+    border: 1px solid var(--hs-accent-glow);
+    background: rgba(5, 5, 6, 0.84);
+    color: rgba(244, 244, 246, 0.92);
+    font: 600 10px/1.35 "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    opacity: 0;
+    will-change: opacity, transform;
+    transition: opacity 160ms ease, transform 220ms cubic-bezier(.22, 1, .36, 1);
+  }
+  .hs-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--hs-core);
+    box-shadow: 0 0 8px var(--hs-core);
+    flex: none;
+  }
+
+  /* Phase A: Blades lock seamlessly over fading 550C frame & seam ignites */
+  #handoff-shutter.hs-arm .hs-blade {
+    opacity: 1;
+  }
+  #handoff-shutter.hs-arm .hs-seam {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  #handoff-shutter.hs-arm .hs-vignette {
+    opacity: 0.62;
+    transition-duration: 180ms;
+  }
+  #handoff-shutter.hs-arm .hs-tag {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0);
+  }
+
+  /* Phase B: Dual blades glide cleanly apart, unveiling live Antigravity workspace */
+  #handoff-shutter.hs-open .hs-top {
+    transform: translate3d(0, -108%, 0);
+    opacity: 0.96;
+  }
+  #handoff-shutter.hs-open .hs-bot {
+    transform: translate3d(0, 108%, 0);
+    opacity: 0.96;
+  }
+  #handoff-shutter.hs-open .hs-seam {
+    opacity: 0;
+    transform: scaleX(1.04);
+    transition-duration: 110ms;
+  }
+  #handoff-shutter.hs-open .hs-vignette {
+    opacity: 0;
+    transition-duration: 700ms;
+  }
+  #handoff-shutter.hs-open .hs-tag {
+    opacity: 0.85;
+    transform: translate3d(-50%, 0, 0);
+    transition-duration: 240ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hs-blade {
+      transition: opacity 380ms ease;
+    }
+    #handoff-shutter.hs-open .hs-top,
+    #handoff-shutter.hs-open .hs-bot {
+      transform: none;
+      opacity: 0;
+    }
+  }
 </style>
 </head>
 <body>
 <div id="stage-root"></div>
+<div id="handoff-shutter" aria-hidden="true">
+  <div class="hs-vignette"></div>
+  <div class="hs-blade hs-top">
+    <div class="hs-tag">
+      <span class="hs-dot"></span>
+      <span id="hs-tag-text">550W // WORKSPACE HANDOFF</span>
+    </div>
+  </div>
+  <div class="hs-blade hs-bot"></div>
+  <div class="hs-seam"></div>
+</div>
 <script>
 (function () {
   'use strict';
@@ -71,12 +289,33 @@
     cyan: '#010608',
     white: '#010101'
   };
+  var schemePalette = {
+    amber: { bg: '#050403', accent: '#ffc043', glow: 'rgba(255, 192, 67, 0.56)', soft: 'rgba(255, 192, 67, 0.14)', core: '#e61e2a' },
+    cyan:  { bg: '#010608', accent: '#6ce5db', glow: 'rgba(79, 209, 197, 0.56)', soft: 'rgba(79, 209, 197, 0.14)', core: '#4fd1c5' },
+    green: { bg: '#010601', accent: '#c8db48', glow: 'rgba(184, 200, 64, 0.54)', soft: 'rgba(184, 200, 64, 0.13)', core: '#b8c840' },
+    white: { bg: '#050506', accent: '#f4f4f6', glow: 'rgba(244, 244, 246, 0.48)', soft: 'rgba(244, 244, 246, 0.11)', core: '#dc1825' }
+  };
+  var pal = schemePalette[c550Scheme] || schemePalette.amber;
+  var docStyle = document.documentElement.style;
+  docStyle.setProperty('--hs-bg', pal.bg);
+  docStyle.setProperty('--hs-accent', pal.accent);
+  docStyle.setProperty('--hs-accent-glow', pal.glow);
+  docStyle.setProperty('--hs-accent-soft', pal.soft);
+  docStyle.setProperty('--hs-core', pal.core);
+
   var initialBg =
     engine === 'startup'
       ? (startupTheme === 'light' ? '#e5e3df' : '#000000')
       : (engine === 'ueg' ? '#050506' : (schemeBg[c550Scheme] || '#050506'));
 
   var root = document.getElementById('stage-root');
+  var shutterEl = document.getElementById('handoff-shutter');
+  var tagTextEl = document.getElementById('hs-tag-text');
+  if (tagTextEl) {
+    tagTextEl.textContent = brand === 'antigravity'
+      ? 'ANTIGRAVITY // WORKSPACE HANDOFF'
+      : '550W (MOSS) // WORKSPACE HANDOFF';
+  }
   root.style.background = initialBg;
 
   function pingMain(type) {
@@ -84,6 +323,14 @@
     return fetch('/__boot/event?run=' + encodeURIComponent(runId) + '&type=' + encodeURIComponent(type), {
       cache: 'no-store'
     }).catch(function () {});
+  }
+
+  function postToActiveFrame(msg) {
+    try {
+      if (activeFrame && activeFrame.contentWindow) {
+        activeFrame.contentWindow.postMessage(msg, '*');
+      }
+    } catch (e) {}
   }
 
   function createAmbientBedPlayer(bgmUrl, targetGain) {
@@ -128,8 +375,8 @@
         try {
           if (ctx && gainNode) {
             gainNode.gain.cancelScheduledValues(ctx.currentTime);
-            gainNode.gain.setValueAtTime(gainNode.gain.value, ctx.currentTime);
-            gainNode.gain.linearRampToValueAtTime(0.0001, ctx.currentTime + dur);
+            gainNode.gain.setValueAtTime(Math.max(0.0002, gainNode.gain.value), ctx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
           }
         } catch (e) {}
         setTimeout(function () {
@@ -152,15 +399,30 @@
   var startupTransparent = false;
   var skipped = false;
   var transparentSent = false;
+  var handoffRevealSent = false;
+  var visualDoneSent = false;
   var activeFrame = null;
   var uegFrame = null;
   var loadWatchdog = null;
   var chainRevealTimer = null;
+  var handoffTimer = null;
 
   function ensureTransparent() {
     if (transparentSent) return Promise.resolve();
     transparentSent = true;
     return pingMain('transparent');
+  }
+
+  function ensureHandoffReveal() {
+    if (handoffRevealSent) return;
+    handoffRevealSent = true;
+    pingMain('handoff-reveal');
+  }
+
+  function ensureVisualDone() {
+    if (visualDoneSent) return;
+    visualDoneSent = true;
+    pingMain('visual-done');
   }
 
   function build550cUrl() {
@@ -209,26 +471,92 @@
     try { if (fr && fr.contentWindow) fr.contentWindow.focus(); } catch (e) {}
   }
 
+  function finishWithAudioTail(fadeMs) {
+    var ms = Math.max(180, Number(fadeMs) || 600);
+    // Shrink WebContentsView to 0x0 and focus Antigravity immediately so user has instant interactivity
+    ensureVisualDone();
+    postToActiveFrame({ type: 'ag-boot:audio-fadeout', ms: Math.max(150, ms - 60) });
+    if (bgm) bgm.fadeOutAndStop(ms);
+    setTimeout(function () {
+      pingMain('done');
+    }, ms + 60);
+  }
+
+  function playOpticalShutterHandoff() {
+    if (!shutterEl) {
+      ensureTransparent().finally(function () {
+        requestAnimationFrame(function () {
+          root.classList.add('fade-out');
+          ensureHandoffReveal();
+          setTimeout(function () { finishWithAudioTail(580); }, 360);
+        });
+      });
+      return;
+    }
+
+    // Phase A (0 -> 200ms): Blades lock seamlessly over softening 550C frame while laser seam ignites
+    shutterEl.classList.add('hs-mounted');
+    var transparentReady = ensureTransparent();
+    requestAnimationFrame(function () {
+      shutterEl.classList.add('hs-arm');
+      root.classList.add('shutter-dissolve');
+    });
+
+    // Phase B (200 -> 900ms): Dual obsidian blades glide cleanly apart, unveiling live Antigravity workspace
+    setTimeout(function () {
+      transparentReady.finally(function () {
+        root.style.background = 'transparent';
+        root.style.display = 'none';
+        postToActiveFrame('ag-boot:shutter-open');
+        requestAnimationFrame(function () {
+          shutterEl.classList.add('hs-open');
+        });
+        // Trigger synchronized Layer 2 workspace calibration reticles right as center opens
+        setTimeout(function () {
+          ensureHandoffReveal();
+        }, 70);
+        // Phase C (900 -> 1520ms): Blades offscreen -> unlock Antigravity input immediately, finish audio tail cleanly
+        setTimeout(function () {
+          shutterEl.style.display = 'none';
+          finishWithAudioTail(600);
+        }, 720);
+      });
+    }, 205);
+  }
+
   function finish(wasSkipped) {
     if (disposed) return;
     disposed = true;
     if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null; }
     if (chainRevealTimer) { clearTimeout(chainRevealTimer); chainRevealTimer = null; }
-    if (bgm) bgm.fadeOutAndStop(wasSkipped ? 220 : 1400);
+    if (handoffTimer) { clearTimeout(handoffTimer); handoffTimer = null; }
 
-    if ((uegDissolved || startupTransparent) && !wasSkipped) {
-      pingMain('done');
+    // Skip path: fast, crisp dissolve + fast audio fadeout
+    if (wasSkipped) {
+      postToActiveFrame({ type: 'ag-boot:audio-fadeout', ms: 180 });
+      if (bgm) bgm.fadeOutAndStop(200);
+      ensureTransparent().finally(function () {
+        requestAnimationFrame(function () {
+          root.classList.add('fade-fast');
+          setTimeout(function () {
+            ensureVisualDone();
+            pingMain('done');
+          }, 215);
+        });
+      });
       return;
     }
 
-    ensureTransparent().finally(function () {
-      requestAnimationFrame(function () {
-        root.classList.add(wasSkipped ? 'fade-fast' : 'fade-out');
-        setTimeout(function () {
-          pingMain('done');
-        }, wasSkipped ? 220 : 350);
-      });
-    });
+    // UEG bow-wave shatter or Startup zoom-blur already revealed the live workspace directly!
+    // Unlock Antigravity input immediately & let Web Audio reverb tail dissolve cleanly without hard chop.
+    if (uegDissolved || startupTransparent) {
+      ensureHandoffReveal();
+      finishWithAudioTail(620);
+      return;
+    }
+
+    // 550C standalone (full or simple): Cinema Dual-Blade Optical Shutter Reveal into live workspace!
+    playOpticalShutterHandoff();
   }
 
   function startUegFrame(crossfadeFrom) {
@@ -281,6 +609,9 @@
       startupTransparent = true;
       root.style.background = 'transparent';
       ensureTransparent();
+      if (!handoffTimer) {
+        handoffTimer = setTimeout(function () { ensureHandoffReveal(); }, 160);
+      }
       return;
     }
     if (d === 'ag-550c:chain-ready') {
@@ -303,6 +634,9 @@
       root.style.background = 'transparent';
       root.style.pointerEvents = 'none';
       ensureTransparent();
+      if (!handoffTimer) {
+        handoffTimer = setTimeout(function () { ensureHandoffReveal(); }, 380);
+      }
       return;
     }
     if (d === 'ueg:gesture') {
@@ -318,6 +652,13 @@
       finish(true);
     }
   }, true);
+
+  // Optional visual preview trigger (?demoShutter=1) for headless verification
+  if (params.get('demoShutter') === '1') {
+    root.style.background = pal.bg;
+    setTimeout(function () { finish(false); }, 180);
+    return;
+  }
 
   // Mount initial engine frame immediately
   if (engine === 'ueg') {

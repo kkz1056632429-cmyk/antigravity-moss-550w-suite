@@ -264,6 +264,17 @@
   document.addEventListener('pointerdown', unlock, { passive: true });
   document.addEventListener('keydown', unlock, { passive: true });
 
+  window.addEventListener('message', function (ev) {
+    var d = ev && ev.data;
+    if (d === 'ag-boot:audio-fadeout') {
+      fadeOut(540);
+    } else if (d && typeof d === 'object' && d.type === 'ag-boot:audio-fadeout') {
+      fadeOut(Number(d.ms) || 540);
+    } else if (d === 'ag-boot:shutter-open') {
+      play('ueg-transition', { gain: 0.34, rate: 1.18 });
+    }
+  });
+
   window.CinemaSfx = {
     preload: preload,
     play: play,

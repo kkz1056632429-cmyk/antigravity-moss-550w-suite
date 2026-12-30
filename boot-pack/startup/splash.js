@@ -1728,7 +1728,7 @@
         if (window.CinemaSfx) window.CinemaSfx.play('c550-confirm-lock', { gain: 0.72 })
         try { if (window.parent && window.parent !== window) window.parent.postMessage('ag-startup:fade-start', '*') } catch (err) { /* noop */ }
         root.classList.add('dsu-handoff')
-        return wait(520)
+        return wait(760)
       })
       .then(function () { return finish() })
   }
@@ -1745,7 +1745,7 @@
     endStartupExposure()
     releaseAll()
     stopHex()
-    voice.stop()
+    if (skipped) voice.stop()
     if (clockTimer) { clearInterval(clockTimer); clockTimer = null }
     try {
       if (C.mode === 'session') window.sessionStorage.setItem('dsh-startup-screen:shown', '1')
@@ -1764,7 +1764,7 @@
       if (root && root.parentNode) root.parentNode.removeChild(root)
       try { window.dispatchEvent(new CustomEvent('dsh-startup:done')) } catch (err) { /* noop */ }
       try { if (window.parent && window.parent !== window) window.parent.postMessage('ag-startup:done', '*') } catch (err) { /* noop */ }
-    }, ms(420))
+    }, skipped ? ms(180) : ms(260))
   }
 
   function requestSkip() {

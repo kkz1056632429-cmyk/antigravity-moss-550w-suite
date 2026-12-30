@@ -230,6 +230,305 @@
       }
     });
 
+    // ===== Active Conversation Context Telemetry & Auto-Compact Support =====
+    const BRAIN_DIR = path.join(os.homedir(), '.gemini', 'antigravity', 'brain');
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const contextCache = new Map(); // convId -> { data, fetchedAt }
+    const transcriptCache = new Map(); // convId -> { mtimeMs, size, info }
+
+    async function callConversationRpc(method, bodyObj, forceDiscover) {
+      const hub = discoverLiveHubDaemon(forceDiscover);
+      if (!hub) return null;
+      const headers = {
+        'Connect-Protocol-Version': '1',
+        'x-antigravity-csrf-token': hub.csrfToken,
+        'x-codeium-csrf-token': hub.csrfToken
+      };
+      const reqPath = `/product.v1.ConversationService/${method}`;
+      if (hub.httpPort) {
+        const res = await httpJsonRequest({ port: hub.httpPort, path: reqPath, headers, body: bodyObj, useHttps: false, timeoutMs: 2500 });
+        if (res.ok) return res.data;
+      }
+      if (hub.httpsPort) {
+        const res = await httpJsonRequest({ port: hub.httpsPort, path: reqPath, headers, body: bodyObj, useHttps: true, timeoutMs: 2500 });
+        if (res.ok) return res.data;
+      }
+      return null;
+    }
+
+    function readTranscriptCompactInfo(convId) {
+      const empty = {
+        completedCompactCount: 0,
+        afterCheckpointHasPlanner: false,
+        lastCheckpointEstTokens: 0,
+        transcriptContextTokens: 0,
+        hasPendingCompact: false,
+        transcriptPlannerSteps: 0
+      };
+      if (!UUID_RE.test(convId)) return empty;
+      const fp = path.join(BRAIN_DIR, convId, '.system_generated', 'logs', 'transcript.jsonl');
+      let st;
+      try {
+        if (!fs.existsSync(fp)) return empty;
+        st = fs.statSync(fp);
+        if (!st.isFile()) return empty;
+      } catch {
+        return empty;
+      }
+
+      const cached = transcriptCache.get(convId);
+      if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+        return cached.info;
+      }
+
+      try {
+        // Avoid blocking main process on pathological multi-dozen-MB logs (read tail 4MB if ever huge)
+        let raw = '';
+        const MAX_READ = 4 * 1024 * 1024;
+        if (st.size <= MAX_READ) {
+          raw = fs.readFileSync(fp, 'utf8');
+        } else {
+          const fd = fs.openSync(fp, 'r');
+          try {
+            const buf = Buffer.allocUnsafe(MAX_READ);
+            const n = fs.readSync(fd, buf, 0, MAX_READ, st.size - MAX_READ);
+            raw = buf.toString('utf8', 0, n);
+            const nl = raw.indexOf('\n');
+            if (nl >= 0) raw = raw.slice(nl + 1);
+          } finally {
+            fs.closeSync(fd);
+          }
+        }
+
+        const lines = raw.split(/\r?\n/);
+        let completedCompactCount = 0;
+        let afterCheckpointHasPlanner = false;
+        let lastCheckpointEstTokens = 0;
+        let transcriptContextTokens = 0;
+        let hasPendingCompact = false;
+        let transcriptPlannerSteps = 0;
+
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          if (!line || line[0] !== '{') continue;
+          const isCheckpoint = line.includes('"type":"CHECKPOINT"');
+          const isPlanner = !isCheckpoint && line.includes('"type":"PLANNER_RESPONSE"');
+          const isUser = !isCheckpoint && !isPlanner && line.includes('"type":"USER_INPUT"');
+          if (!isCheckpoint && !isPlanner && !isUser) continue;
+
+          let obj;
+          try {
+            obj = JSON.parse(line);
+          } catch {
+            continue;
+          }
+          if (!obj || typeof obj !== 'object') continue;
+
+          if (obj.type === 'CHECKPOINT') {
+            completedCompactCount += 1;
+            afterCheckpointHasPlanner = false;
+            hasPendingCompact = false;
+            const bytes = Buffer.byteLength(String(obj.content || ''), 'utf8');
+            const outTok = Number(obj.output_tokens) || 0;
+            lastCheckpointEstTokens = Math.max(outTok, Math.round(bytes / 4), 2000);
+          } else if (obj.type === 'PLANNER_RESPONSE') {
+            transcriptPlannerSteps += 1;
+            const inTok = Number(obj.input_tokens) || 0;
+            const cacheTok = Number(obj.cache_read_tokens) || 0;
+            const outTok = Number(obj.output_tokens) || 0;
+            const total = inTok + cacheTok + outTok;
+            if (total > 0) {
+              transcriptContextTokens = total;
+              if (inTok + cacheTok > 0) afterCheckpointHasPlanner = true;
+            }
+          } else if (obj.type === 'USER_INPUT') {
+            const content = String(obj.content || '');
+            if (/(?:<USER_REQUEST>\s*|^)\/compact(?:\s|<|$)/i.test(content)) {
+              hasPendingCompact = true;
+            } else {
+              hasPendingCompact = false;
+            }
+          }
+        }
+
+        const info = {
+          completedCompactCount,
+          afterCheckpointHasPlanner,
+          lastCheckpointEstTokens,
+          transcriptContextTokens,
+          hasPendingCompact,
+          transcriptPlannerSteps
+        };
+        if (transcriptCache.size > 24) {
+          const firstKey = transcriptCache.keys().next().value;
+          if (firstKey) transcriptCache.delete(firstKey);
+        }
+        transcriptCache.set(convId, { mtimeMs: st.mtimeMs, size: st.size, info });
+        return info;
+      } catch {
+        return empty;
+      }
+    }
+
+    function inferFallbackMaxContext(modelName) {
+      const m = String(modelName || '').toLowerCase();
+      if (/claude|opus|sonnet|haiku/.test(m)) return 200000;
+      if (/gpt-4o|o1|o3|o4/.test(m)) return 200000;
+      return 512000;
+    }
+
+    async function fetchConversationContext(rawConvId, forceRefresh) {
+      const cleanId = String(rawConvId || '').trim().toLowerCase();
+      if (!UUID_RE.test(cleanId)) {
+        return {
+          ok: true,
+          hasConversation: false,
+          conversationId: '',
+          contextTokens: 0,
+          maxContextTokens: 0,
+          contextPct: 0,
+          modelDisplayName: '',
+          requestCount: 0,
+          completedCompactCount: 0,
+          compacted: false,
+          hasPendingCompact: false,
+          runState: '',
+          activeSubagents: 0,
+          fetchedAtMs: Date.now()
+        };
+      }
+
+      const now = Date.now();
+      const cached = contextCache.get(cleanId);
+      if (!forceRefresh && cached && now - cached.fetchedAt < 3200) {
+        return cached.data;
+      }
+
+      const tInfo = readTranscriptCompactInfo(cleanId);
+      const [gmRes, convRes, childrenRes] = await Promise.all([
+        callLsRpc('GetCascadeTrajectoryGeneratorMetadata', {
+          cascadeId: cleanId,
+          generatorMetadataOffset: 0,
+          includeMessages: false
+        }, false),
+        callConversationRpc('GetConversation', { conversationId: cleanId }, false),
+        callConversationRpc('ListConversations', {
+          parentConversationId: cleanId,
+          pageSize: 20,
+          includeArchived: false
+        }, false)
+      ]);
+
+      const list = Array.isArray(gmRes && gmRes.generatorMetadata)
+        ? gmRes.generatorMetadata
+        : (Array.isArray(gmRes && gmRes.data && gmRes.data.generatorMetadata) ? gmRes.data.generatorMetadata : []);
+
+      let requestCount = 0;
+      let maxContextTokens = 0;
+      let estimatedTokens = 0;
+      let usageContextTokens = 0;
+      let modelDisplayName = '';
+
+      for (let i = list.length - 1; i >= 0; i--) {
+        const item = list[i];
+        const cm = item && item.chatModel;
+        if (!cm) continue;
+        requestCount += 1;
+        if (!modelDisplayName) {
+          modelDisplayName = String(
+            cm.modelDisplayName ||
+            (item.plannerConfig && item.plannerConfig.modelName) ||
+            cm.model ||
+            ''
+          );
+        }
+        const cwm = cm.chatStartMetadata && cm.chatStartMetadata.contextWindowMetadata;
+        if (cwm) {
+          if (!maxContextTokens && Number(cwm.maxContextTokens) > 0) {
+            maxContextTokens = Number(cwm.maxContextTokens);
+          }
+          if (!estimatedTokens && Number(cwm.estimatedTokensUsed) > 0) {
+            estimatedTokens = Number(cwm.estimatedTokensUsed);
+          }
+        }
+        if (!usageContextTokens && cm.usage) {
+          const u = cm.usage;
+          const uIn = Number(u.inputTokens) || 0;
+          const uCacheRead = Number(u.cacheReadTokens) || 0;
+          const uCacheWrite = Number(u.cacheWriteTokens) || 0;
+          const uOut = Math.max(
+            Number(u.outputTokens) || 0,
+            (Number(u.responseOutputTokens) || 0) + (Number(u.thinkingOutputTokens) || 0)
+          );
+          const tot = uIn + uCacheRead + uCacheWrite + uOut;
+          if (tot > 0) usageContextTokens = tot;
+        }
+      }
+
+      const effectiveMax = maxContextTokens > 0 ? maxContextTokens : inferFallbackMaxContext(modelDisplayName);
+      const compacted = tInfo.completedCompactCount > 0 && !tInfo.afterCheckpointHasPlanner;
+      let contextTokens = 0;
+      if (compacted) {
+        contextTokens = tInfo.lastCheckpointEstTokens > 0
+          ? tInfo.lastCheckpointEstTokens
+          : Math.min(estimatedTokens || 8000, 12000);
+      } else {
+        contextTokens = usageContextTokens || estimatedTokens || tInfo.transcriptContextTokens || 0;
+      }
+
+      const contextPct = effectiveMax > 0 && contextTokens > 0
+        ? Math.min(100, Math.round((contextTokens / effectiveMax) * 1000) / 10)
+        : 0;
+
+      const runState = String((convRes && convRes.state && convRes.state.runState) || '');
+      const childList = Array.isArray(childrenRes && childrenRes.conversations) ? childrenRes.conversations : [];
+      const activeSubagents = childList.filter((c) => {
+        const rs = c && c.state && c.state.runState;
+        return rs === 'RUN_STATE_RUNNING' || rs === 'RUN_STATE_CANCELLING';
+      }).length;
+
+      const data = {
+        ok: true,
+        hasConversation: true,
+        conversationId: cleanId,
+        contextTokens,
+        maxContextTokens: effectiveMax,
+        contextPct,
+        modelDisplayName,
+        requestCount: Math.max(requestCount, tInfo.transcriptPlannerSteps),
+        completedCompactCount: tInfo.completedCompactCount,
+        compacted,
+        hasPendingCompact: tInfo.hasPendingCompact,
+        runState,
+        activeSubagents,
+        fetchedAtMs: now
+      };
+
+      if (contextCache.size > 16) {
+        const firstKey = contextCache.keys().next().value;
+        if (firstKey) contextCache.delete(firstKey);
+      }
+      contextCache.set(cleanId, { data, fetchedAt: now });
+      return data;
+    }
+
+    try { ipcMain.removeHandler('ag-sidebar-quota:get-context'); } catch {}
+    ipcMain.handle('ag-sidebar-quota:get-context', async (_evt, opts) => {
+      try {
+        const convId = opts && opts.conversationId ? String(opts.conversationId) : '';
+        return await fetchConversationContext(convId, Boolean(opts && opts.force));
+      } catch (err) {
+        return {
+          ok: false,
+          hasConversation: false,
+          error: (err && err.message) || 'Context query failed',
+          contextTokens: 0,
+          maxContextTokens: 0,
+          contextPct: 0
+        };
+      }
+    });
+
     // ===== Boot Pack Loopback Server & Persistent Disk Preferences =====
     const QUOTA_DATA_DIR = path.join(os.homedir(), '.gemini', 'antigravity', 'scratch', 'ag-sidebar-quota');
     const PREFS_PATH = path.join(QUOTA_DATA_DIR, 'prefs.json');
@@ -499,6 +798,9 @@
     let activeNativeBoot = null;
     let coldBootClaimed = false;
     let coldBootPlayed = false;
+    let lastBootStartedAt = 0;
+    let lastBootEndedAt = 0;
+    let lastManualLaunchAt = 0;
     let nativeBootSeq = 0;
 
     function normalizeMainBootPrefs(raw) {
@@ -638,6 +940,10 @@
         activeNativeBoot.onReady();
       } else if (evType === 'transparent') {
         activeNativeBoot.setTransparent();
+      } else if (evType === 'handoff-reveal') {
+        activeNativeBoot.notifyHandoffReveal();
+      } else if (evType === 'visual-done') {
+        activeNativeBoot.visualDone();
       } else if (evType === 'done') {
         activeNativeBoot.dispose();
       }
@@ -682,14 +988,17 @@
       }
 
       let disposed = false;
+      let visualFinished = false;
+      let handoffNotified = false;
       let loadWatchdog = null;
       let totalWatchdog = null;
+      let audioTailWatchdog = null;
       let skipFallbackTimer = null;
       let hubWcRef = null;
       try { hubWcRef = win.webContents || null; } catch {}
 
       const syncBounds = () => {
-        if (disposed || !win || (typeof win.isDestroyed === 'function' && win.isDestroyed())) return;
+        if (disposed || visualFinished || !win || (typeof win.isDestroyed === 'function' && win.isDestroyed())) return;
         try {
           let w = 0;
           let h = 0;
@@ -714,8 +1023,59 @@
         } catch {}
       };
 
+      const notifyHandoffReveal = () => {
+        if (disposed || handoffNotified) return;
+        handoffNotified = true;
+        try {
+          const targets = new Set();
+          if (win && !(typeof win.isDestroyed === 'function' && win.isDestroyed())) {
+            if (win.webContents && win.webContents !== view.webContents) targets.add(win.webContents);
+            const children = (win.contentView && win.contentView.children) || [];
+            for (const c of children) {
+              if (c && c.webContents && c.webContents !== view.webContents) targets.add(c.webContents);
+            }
+          }
+          const payload = {
+            runId,
+            engine: prefs.engine,
+            scheme: prefs.c550Scheme,
+            operatorName: String(prefs.operatorName || '').trim(),
+            isWe2
+          };
+          for (const wc of targets) {
+            try {
+              if (wc && !(typeof wc.isDestroyed === 'function' && wc.isDestroyed())) {
+                wc.send?.('ag-sidebar-quota:boot-handoff', payload);
+              }
+            } catch {}
+          }
+        } catch {}
+      };
+
+      const visualDone = () => {
+        if (disposed || visualFinished) return;
+        visualFinished = true;
+        if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null; }
+        // Immediately shrink overlay to 0x0 and restore Antigravity focus so user gets instant mouse/keyboard control
+        // while the invisible Web Audio reverb tail finishes fading out cleanly.
+        try { view.setBounds({ x: 0, y: 0, width: 0, height: 0 }); } catch {}
+        try {
+          if (hubWcRef && !(typeof hubWcRef.isDestroyed === 'function' && hubWcRef.isDestroyed())) {
+            hubWcRef.off?.('before-input-event', onBeforeInput);
+            hubWcRef.focus?.();
+          }
+        } catch {}
+        if (!audioTailWatchdog) {
+          audioTailWatchdog = setTimeout(() => dispose(), 1800);
+        }
+      };
+
       const triggerSkip = () => {
         if (disposed) return;
+        if (visualFinished) {
+          dispose();
+          return;
+        }
         if (!skipFallbackTimer) {
           skipFallbackTimer = setTimeout(() => dispose(), 420);
         }
@@ -731,7 +1091,7 @@
       };
 
       const onBeforeInput = (ev, input) => {
-        if (disposed) return;
+        if (disposed || visualFinished) return;
         if (input && input.type === 'keyDown' && input.key === 'Escape') {
           try { if (ev && typeof ev.preventDefault === 'function') ev.preventDefault(); } catch {}
           triggerSkip();
@@ -739,6 +1099,7 @@
       };
 
       const onWinShow = () => {
+        if (visualFinished) return;
         syncBounds();
         try {
           if (view.webContents && !view.webContents.isDestroyed()) view.webContents.focus();
@@ -748,8 +1109,10 @@
       const dispose = () => {
         if (disposed) return;
         disposed = true;
+        lastBootEndedAt = Date.now();
         if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null; }
         if (totalWatchdog) { clearTimeout(totalWatchdog); totalWatchdog = null; }
+        if (audioTailWatchdog) { clearTimeout(audioTailWatchdog); audioTailWatchdog = null; }
         if (skipFallbackTimer) { clearTimeout(skipFallbackTimer); skipFallbackTimer = null; }
         if (activeNativeBoot && activeNativeBoot.runId === runId) {
           activeNativeBoot = null;
@@ -770,7 +1133,7 @@
         try {
           if (hubWcRef && !(typeof hubWcRef.isDestroyed === 'function' && hubWcRef.isDestroyed())) {
             hubWcRef.off?.('before-input-event', onBeforeInput);
-            hubWcRef.focus?.();
+            if (!visualFinished) hubWcRef.focus?.();
           }
         } catch {}
         try {
@@ -791,7 +1154,7 @@
       };
 
       const onReady = () => {
-        if (disposed) return;
+        if (disposed || visualFinished) return;
         if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null; }
         syncBounds();
         try {
@@ -799,7 +1162,8 @@
         } catch {}
       };
 
-      activeNativeBoot = { runId, win, view, dispose, setTransparent, onReady };
+      lastBootStartedAt = Date.now();
+      activeNativeBoot = { runId, win, view, dispose, setTransparent, onReady, notifyHandoffReveal, visualDone };
 
       // Mount synchronously with solid backdrop color BEFORE hubWcv paints a single pixel!
       try { view.setBackgroundColor?.(initialBg); } catch {}
@@ -892,10 +1256,12 @@
             claimed: coldBootClaimed,
             played: coldBootPlayed,
             active: Boolean(activeNativeBoot),
+            lastBootStartedAt,
+            lastBootEndedAt,
             nativeSupported: typeof electron.WebContentsView === 'function'
           };
         } catch {
-          try { event.returnValue = { claimed: false, played: false, active: false, nativeSupported: false }; } catch {}
+          try { event.returnValue = { claimed: false, played: false, active: false, lastBootStartedAt: 0, lastBootEndedAt: 0, nativeSupported: false }; } catch {}
         }
       });
     }
@@ -906,11 +1272,38 @@
         if (!fs.existsSync(path.join(BOOT_PACK_DIR, 'boot-stage.html'))) {
           return { ok: false, fallback: true, error: 'boot-stage.html missing' };
         }
+        const isForced = Boolean(opts && opts.force);
+        const source = String((opts && opts.source) || (isForced ? 'manual' : 'auto'));
+        const now = Date.now();
+        if (isForced) {
+          if (now - lastManualLaunchAt < 350) {
+            return { ok: true, mode: 'native-wcv', skipped: 'debounce' };
+          }
+          lastManualLaunchAt = now;
+        } else {
+          // Ironclad anti-double-launch guard: never interrupt an active boot or replay on cold/CSS hydration race
+          if (activeNativeBoot) {
+            return { ok: true, mode: 'native-wcv', skipped: 'already-active' };
+          }
+          if (source === 'cold-fallback' && (coldBootClaimed || coldBootPlayed)) {
+            return { ok: true, mode: 'native-wcv', skipped: 'cold-already-claimed' };
+          }
+          if (source === 'theme-switch' && (now - lastBootStartedAt < 25000 || now - lastBootEndedAt < 10000)) {
+            return { ok: true, mode: 'native-wcv', skipped: 'theme-cooldown' };
+          }
+          if (now - lastBootStartedAt < 15000 || now - lastBootEndedAt < 6000) {
+            return { ok: true, mode: 'native-wcv', skipped: 'auto-cooldown' };
+          }
+        }
         const hubWin = findHubWindow(event && event.sender);
         if (!hubWin) {
           return { ok: false, fallback: true, error: 'Hub window not found' };
         }
         const started = launchNativeBootOnWindow(hubWin, opts || {});
+        if (started && source === 'cold-fallback') {
+          coldBootClaimed = true;
+          coldBootPlayed = true;
+        }
         return started ? { ok: true, mode: 'native-wcv' } : { ok: false, fallback: true };
       } catch (err) {
         return { ok: false, fallback: true, error: (err && err.message) || 'Native boot failed' };

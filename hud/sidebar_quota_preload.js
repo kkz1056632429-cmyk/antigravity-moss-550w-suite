@@ -11,20 +11,41 @@
     const BOOT_POPOVER_ID = 'ag-boot-cinema-popover';
     const BOOT_HOST_ID = 'ag-boot-cinema-host';
     const CRT_VEIL_ID = 'ag-we2-crt-veil';
+    const HANDOFF_FX_ID = 'ag-boot-handoff-fx';
     const LS_COLLAPSED_KEY = 'ag_sidebar_quota_collapsed_v2';
     const LS_EXPANDED_KEY = 'ag_sidebar_quota_expanded_v2';
+    const LS_COMPACT_KEY = 'ag_sidebar_compact_prefs_v1';
 
     const state = {
       data: null,
       loading: false,
       lastFetchAt: 0,
       collapsed: false,
-      showDetails: false
+      showDetails: false,
+      context: null,
+      activeConvId: '',
+      composer: null,
+      autoCompactEnabled: false,
+      autoCompactThreshold: 80,
+      oneShotPending: false,
+      oneShotConvId: '',
+      compactSubmitting: false,
+      draggingThreshold: false
     };
 
     try {
       state.collapsed = localStorage.getItem(LS_COLLAPSED_KEY) === '1';
       state.showDetails = localStorage.getItem(LS_EXPANDED_KEY) === '1';
+      const savedCmp = JSON.parse(localStorage.getItem(LS_COMPACT_KEY) || '{}');
+      if (savedCmp && typeof savedCmp === 'object') {
+        if (typeof savedCmp.autoCompactEnabled === 'boolean') {
+          state.autoCompactEnabled = savedCmp.autoCompactEnabled;
+        }
+        const th = Number(savedCmp.autoCompactThreshold);
+        if (Number.isFinite(th) && th >= 40 && th <= 95) {
+          state.autoCompactThreshold = Math.round(th);
+        }
+      }
     } catch {}
 
     const CSS = `
@@ -270,6 +291,131 @@
   margin-top: 5px;
   font-size: 10px;
   color: var(--muted-foreground, #888);
+}
+#${CARD_ID} .ag-sq-ctx {
+  margin-top: 2px;
+  padding-top: 7px;
+  border-top: 1px dashed color-mix(in srgb, var(--primary, #38b6ff) 24%, var(--border, rgba(128,128,128,0.22)));
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+#${CARD_ID} .ag-sq-dot.ctx {
+  background: color-mix(in srgb, var(--primary, #38b6ff) 85%, #a78bfa);
+}
+#${CARD_ID} .ag-sq-dot.ctx.warn {
+  background: var(--warning, #f59e0b);
+}
+#${CARD_ID} .ag-sq-dot.ctx.low {
+  background: var(--error, #ef4444);
+}
+#${CARD_ID} .ag-sq-ctx-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+#${CARD_ID} .ag-sq-pill-btn {
+  border: 1px solid color-mix(in srgb, var(--border, rgba(128,128,128,0.28)) 90%, transparent);
+  background: color-mix(in srgb, var(--foreground, #888) 6%, transparent);
+  color: var(--foreground, inherit);
+  border-radius: 999px;
+  padding: 1.5px 6px;
+  font-family: inherit;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+#${CARD_ID} .ag-sq-pill-btn:hover {
+  background: color-mix(in srgb, var(--primary, #38b6ff) 16%, transparent);
+  border-color: color-mix(in srgb, var(--primary, #38b6ff) 52%, transparent);
+}
+#${CARD_ID} .ag-sq-pill-btn.on {
+  background: color-mix(in srgb, var(--primary, #38b6ff) 20%, transparent);
+  border-color: color-mix(in srgb, var(--primary, #38b6ff) 68%, transparent);
+  color: var(--primary, #38b6ff);
+}
+#${CARD_ID} .ag-sq-pill-btn.pending {
+  background: color-mix(in srgb, var(--warning, #f59e0b) 18%, transparent);
+  border-color: color-mix(in srgb, var(--warning, #f59e0b) 65%, transparent);
+  color: var(--warning, #f59e0b);
+}
+#${CARD_ID} .ag-sq-pill-btn:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+#${CARD_ID} .ag-sq-ctx-meter {
+  position: relative;
+  height: 14px;
+  display: flex;
+  align-items: center;
+  cursor: ew-resize;
+  touch-action: none;
+}
+#${CARD_ID} .ag-sq-ctx-track {
+  position: relative;
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground, #888) 12%, transparent);
+  overflow: hidden;
+}
+#${CARD_ID} .ag-sq-fill.ctx {
+  background: linear-gradient(90deg, var(--primary, #38b6ff), color-mix(in srgb, var(--primary, #38b6ff) 62%, #a78bfa));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--primary, #38b6ff) 32%, transparent);
+}
+#${CARD_ID} .ag-sq-th-line {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 1.5px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--foreground, #fff) 55%, var(--primary, #38b6ff));
+  transform: translateX(-50%);
+  pointer-events: none;
+  opacity: 0.72;
+}
+#${CARD_ID} .ag-sq-th-knob {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--background, #0f172a);
+  border: 2px solid var(--muted-foreground, #94a3b8);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.38);
+  pointer-events: none;
+  transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+#${CARD_ID} .ag-sq-ctx-meter.auto-on .ag-sq-th-knob {
+  border-color: var(--primary, #38b6ff);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary, #38b6ff) 24%, transparent), 0 1px 5px rgba(0,0,0,0.42);
+}
+#${CARD_ID} .ag-sq-ctx-meter:hover .ag-sq-th-knob,
+#${CARD_ID} .ag-sq-ctx-meter.dragging .ag-sq-th-knob {
+  transform: translate(-50%, -50%) scale(1.22);
+}
+#${CARD_ID} .ag-sq-ctx-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 9.5px;
+  color: var(--muted-foreground, #8e98a8);
+  font-variant-numeric: tabular-nums;
+}
+#${CARD_ID} .ag-sq-ctx-sub b {
+  color: var(--foreground, inherit);
+  font-weight: 600;
+}
+#${CARD_ID} .ag-sq-ctx-status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 #${BOOT_POPOVER_ID} {
   position: fixed;
@@ -521,6 +667,168 @@
 @media (prefers-reduced-motion: reduce) {
   #${CRT_VEIL_ID} .ag-crt-dot { animation: none; }
 }
+
+/* ===== Layer 2: Synchronized 550W Workspace Arrival Choreography ===== */
+#${HANDOFF_FX_ID} {
+  --bh-accent: var(--primary, #dc1825);
+  position: fixed;
+  inset: 0;
+  z-index: 2147482900;
+  pointer-events: none;
+  overflow: hidden;
+}
+#${HANDOFF_FX_ID} .ag-bh-veil {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 76% 68% at 50% 50%,
+    rgba(5, 5, 6, 0.04) 0%,
+    rgba(5, 5, 6, 0.28) 65%,
+    rgba(5, 5, 6, 0.56) 100%
+  );
+  opacity: 0.92;
+  will-change: opacity;
+  transition: opacity 720ms cubic-bezier(.22, 1, .36, 1);
+}
+#${HANDOFF_FX_ID}.ag-bh-light .ag-bh-veil {
+  background: radial-gradient(
+    ellipse 76% 68% at 50% 50%,
+    rgba(5, 5, 6, 0.06) 0%,
+    rgba(5, 5, 6, 0.20) 68%,
+    rgba(5, 5, 6, 0.36) 100%
+  );
+}
+#${HANDOFF_FX_ID}.ag-bh-go .ag-bh-veil {
+  opacity: 0;
+}
+#${HANDOFF_FX_ID} .ag-bh-scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--bh-accent) 45%, transparent) 16%,
+    color-mix(in srgb, var(--bh-accent) 95%, #ffffff) 50%,
+    color-mix(in srgb, var(--bh-accent) 45%, transparent) 84%,
+    transparent 100%
+  );
+  box-shadow: 0 0 18px color-mix(in srgb, var(--bh-accent) 55%, transparent);
+  opacity: 0;
+  transform: translate3d(0, -10px, 0);
+  will-change: transform, opacity;
+}
+#${HANDOFF_FX_ID}.ag-bh-go .ag-bh-scan {
+  animation: agBhScanSweep 760ms cubic-bezier(.25, .8, .25, 1) forwards;
+}
+@keyframes agBhScanSweep {
+  0% { opacity: 0; transform: translate3d(0, 0vh, 0); }
+  14% { opacity: 0.62; }
+  78% { opacity: 0.34; }
+  100% { opacity: 0; transform: translate3d(0, 100vh, 0); }
+}
+#${HANDOFF_FX_ID} .ag-bh-corner {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  opacity: 0;
+  will-change: transform, opacity;
+  transition:
+    transform 620ms cubic-bezier(.16, 1, .3, 1),
+    opacity 260ms ease;
+}
+#${HANDOFF_FX_ID} .ag-bh-corner::before,
+#${HANDOFF_FX_ID} .ag-bh-corner::after {
+  content: '';
+  position: absolute;
+  background: var(--bh-accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--bh-accent) 55%, transparent);
+}
+#${HANDOFF_FX_ID} .ag-bh-tl { top: 14px; left: 14px; transform: translate3d(18px, 18px, 0); }
+#${HANDOFF_FX_ID} .ag-bh-tl::before { top: 0; left: 0; width: 22px; height: 1.5px; }
+#${HANDOFF_FX_ID} .ag-bh-tl::after { top: 0; left: 0; width: 1.5px; height: 22px; }
+#${HANDOFF_FX_ID} .ag-bh-tr { top: 14px; right: 14px; transform: translate3d(-18px, 18px, 0); }
+#${HANDOFF_FX_ID} .ag-bh-tr::before { top: 0; right: 0; width: 22px; height: 1.5px; }
+#${HANDOFF_FX_ID} .ag-bh-tr::after { top: 0; right: 0; width: 1.5px; height: 22px; }
+#${HANDOFF_FX_ID} .ag-bh-bl { bottom: 14px; left: 14px; transform: translate3d(18px, -18px, 0); }
+#${HANDOFF_FX_ID} .ag-bh-bl::before { bottom: 0; left: 0; width: 22px; height: 1.5px; }
+#${HANDOFF_FX_ID} .ag-bh-bl::after { bottom: 0; left: 0; width: 1.5px; height: 22px; }
+#${HANDOFF_FX_ID} .ag-bh-br { bottom: 14px; right: 14px; transform: translate3d(-18px, -18px, 0); }
+#${HANDOFF_FX_ID} .ag-bh-br::before { bottom: 0; right: 0; width: 22px; height: 1.5px; }
+#${HANDOFF_FX_ID} .ag-bh-br::after { bottom: 0; right: 0; width: 1.5px; height: 22px; }
+#${HANDOFF_FX_ID}.ag-bh-go .ag-bh-corner {
+  opacity: 0.78;
+  transform: translate3d(0, 0, 0);
+}
+#${HANDOFF_FX_ID}.ag-bh-out .ag-bh-corner {
+  opacity: 0;
+  transition: opacity 360ms ease;
+}
+#${HANDOFF_FX_ID} .ag-bh-pill {
+  position: absolute;
+  right: 22px;
+  bottom: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--bh-accent) 42%, rgba(255, 255, 255, 0.16));
+  background: rgba(8, 9, 12, 0.72);
+  color: rgba(244, 244, 246, 0.90);
+  font: 600 9.5px/1.25 "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  transform: translate3d(0, 6px, 0);
+  will-change: transform, opacity;
+  transition:
+    opacity 240ms ease,
+    transform 340ms cubic-bezier(.16, 1, .3, 1);
+}
+#${HANDOFF_FX_ID}.ag-bh-light .ag-bh-pill {
+  background: rgba(247, 247, 248, 0.88);
+  color: rgba(11, 11, 13, 0.86);
+  border-color: color-mix(in srgb, var(--bh-accent) 45%, rgba(11, 11, 13, 0.16));
+  box-shadow: 0 6px 20px rgba(11, 11, 13, 0.10);
+}
+#${HANDOFF_FX_ID}.ag-bh-go .ag-bh-pill {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+#${HANDOFF_FX_ID}.ag-bh-out .ag-bh-pill {
+  opacity: 0;
+  transform: translate3d(0, -4px, 0);
+  transition-duration: 320ms;
+}
+#${HANDOFF_FX_ID} .ag-bh-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--bh-accent);
+  box-shadow: 0 0 8px var(--bh-accent);
+}
+#${CARD_ID}.ag-sq-handoff-wake {
+  animation: agSqHandoffWake 760ms cubic-bezier(.16, 1, .3, 1);
+}
+@keyframes agSqHandoffWake {
+  0% {
+    border-color: color-mix(in srgb, var(--primary, #dc1825) 88%, #ffffff);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary, #dc1825) 45%, transparent), 0 0 22px color-mix(in srgb, var(--primary, #dc1825) 36%, transparent);
+  }
+  100% {
+    border-color: color-mix(in srgb, var(--primary, #38b6ff) 24%, var(--card-border, var(--border, rgba(128,128,128,0.22))));
+    box-shadow: 0 2px 10px color-mix(in srgb, var(--primary, #38b6ff) 7%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #${HANDOFF_FX_ID} .ag-bh-scan { display: none; }
+  #${HANDOFF_FX_ID} .ag-bh-corner { transform: none !important; }
+  #${CARD_ID}.ag-sq-handoff-wake { animation: none; }
+}
 `;
 
     // Minimalist Doraemon 4D Pocket icon (no bell!)
@@ -557,7 +865,9 @@
 
     let themeProbeEl = null;
     let lastWe2Active = null;
+    let nonWe2StableSince = 0;
     let bootStartedAt = Date.now();
+    let handoffFxCleanupTimer = null;
     const BOOT_PREFS_KEY = 'ag_boot_cinema_prefs_v3';
     let bootOverlayCleanup = null;
     let bootPopoverEl = null;
@@ -620,12 +930,20 @@
       return { ...bootPrefsCache };
     }
 
+    function clampCompactThreshold(v) {
+      const n = Math.round(Number(v));
+      if (!Number.isFinite(n)) return 80;
+      return Math.max(40, Math.min(95, n));
+    }
+
     function buildDiskPrefsPayload(prefs) {
       const normalized = normalizeBootPrefs(prefs || loadBootPrefs());
       return {
         ...normalized,
         cardCollapsed: Boolean(state.collapsed),
-        cardShowDetails: Boolean(state.showDetails)
+        cardShowDetails: Boolean(state.showDetails),
+        autoCompactEnabled: Boolean(state.autoCompactEnabled),
+        autoCompactThreshold: clampCompactThreshold(state.autoCompactThreshold)
       };
     }
 
@@ -676,6 +994,10 @@
       try {
         localStorage.setItem(LS_COLLAPSED_KEY, state.collapsed ? '1' : '0');
         localStorage.setItem(LS_EXPANDED_KEY, state.showDetails ? '1' : '0');
+        localStorage.setItem(LS_COMPACT_KEY, JSON.stringify({
+          autoCompactEnabled: Boolean(state.autoCompactEnabled),
+          autoCompactThreshold: clampCompactThreshold(state.autoCompactThreshold)
+        }));
       } catch {}
       const payload = buildDiskPrefsPayload(loadBootPrefs());
       ipcRenderer.invoke('ag-sidebar-quota:save-prefs', payload).catch(() => {});
@@ -703,6 +1025,23 @@
         cardChanged = true;
         try { localStorage.setItem(LS_EXPANDED_KEY, state.showDetails ? '1' : '0'); } catch {}
       }
+      if (typeof raw.autoCompactEnabled === 'boolean' && state.autoCompactEnabled !== raw.autoCompactEnabled) {
+        state.autoCompactEnabled = raw.autoCompactEnabled;
+        cardChanged = true;
+      }
+      if (raw.autoCompactThreshold !== undefined) {
+        const th = clampCompactThreshold(raw.autoCompactThreshold);
+        if (state.autoCompactThreshold !== th) {
+          state.autoCompactThreshold = th;
+          cardChanged = true;
+        }
+      }
+      try {
+        localStorage.setItem(LS_COMPACT_KEY, JSON.stringify({
+          autoCompactEnabled: Boolean(state.autoCompactEnabled),
+          autoCompactThreshold: clampCompactThreshold(state.autoCompactThreshold)
+        }));
+      } catch {}
       if (cardChanged) {
         const card = document.getElementById(CARD_ID);
         if (card) renderCardContent(card);
@@ -755,6 +1094,24 @@
           const bg = parseRgbStr(getComputedStyle(themeProbeEl).backgroundColor);
           if (bg) return (0.2126 * bg[0] + 0.7152 * bg[1] + 0.0722 * bg[2]) > 140;
         }
+      } catch {}
+      return false;
+    }
+
+    function isThemePaintReady() {
+      try {
+        if (!themeProbeEl || !themeProbeEl.isConnected) {
+          themeProbeEl = document.createElement('div');
+          themeProbeEl.setAttribute('aria-hidden', 'true');
+          themeProbeEl.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;visibility:hidden;pointer-events:none;background-color:var(--background);color:var(--primary);';
+          (document.documentElement || document.body).appendChild(themeProbeEl);
+        }
+        const cs = getComputedStyle(themeProbeEl);
+        const bgStr = String(cs.backgroundColor || '').trim();
+        if (!bgStr || bgStr === 'transparent' || /^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)$/i.test(bgStr)) {
+          return false;
+        }
+        return Boolean(parseRgbStr(bgStr));
       } catch {}
       return false;
     }
@@ -941,13 +1298,82 @@
       } catch {}
     }
 
+    function triggerWorkspaceHandoffFx(payload) {
+      try {
+        // Only run visual arrival choreography in primary Hub workspace view
+        if (!document.body) return;
+        if (!document.getElementById(CARD_ID) && (window.innerWidth || 0) < 480) return;
+        ensureStyle();
+        if (handoffFxCleanupTimer) {
+          clearTimeout(handoffFxCleanupTimer);
+          handoffFxCleanupTimer = null;
+        }
+        const prev = document.getElementById(HANDOFF_FX_ID);
+        if (prev) prev.remove();
+
+        const p = payload && typeof payload === 'object' ? payload : {};
+        const isLight = isWe2LightMode();
+        const opName = String(p.operatorName || loadBootPrefs().operatorName || '').trim().slice(0, 20);
+        const label = p.isWe2 === false
+          ? (opName ? `ANTIGRAVITY // LINK ONLINE · ${opName}` : 'ANTIGRAVITY // INTERFACE ONLINE')
+          : (opName ? `550W // LINK ONLINE · ${opName}` : '550W (MOSS) // INTERFACE ONLINE');
+
+        const fx = document.createElement('div');
+        fx.id = HANDOFF_FX_ID;
+        fx.setAttribute('aria-hidden', 'true');
+        if (isLight) fx.classList.add('ag-bh-light');
+        if (p.engine === '550c' && p.scheme === 'amber') {
+          fx.style.setProperty('--bh-accent', isLight ? '#d60012' : '#e8a020');
+        } else if (p.engine === '550c' && p.scheme === 'cyan') {
+          fx.style.setProperty('--bh-accent', '#4fd1c5');
+        } else if (p.engine === '550c' && p.scheme === 'green') {
+          fx.style.setProperty('--bh-accent', '#9ab830');
+        }
+        fx.innerHTML =
+          '<div class="ag-bh-veil"></div>' +
+          '<div class="ag-bh-scan"></div>' +
+          '<div class="ag-bh-corner ag-bh-tl"></div>' +
+          '<div class="ag-bh-corner ag-bh-tr"></div>' +
+          '<div class="ag-bh-corner ag-bh-bl"></div>' +
+          '<div class="ag-bh-corner ag-bh-br"></div>' +
+          `<div class="ag-bh-pill"><span class="ag-bh-dot"></span><span>${escHtml(label)}</span></div>`;
+        document.body.appendChild(fx);
+
+        const card = document.getElementById(CARD_ID);
+        if (card) {
+          card.classList.remove('ag-sq-handoff-wake');
+          void card.offsetWidth;
+          card.classList.add('ag-sq-handoff-wake');
+          setTimeout(() => { try { card.classList.remove('ag-sq-handoff-wake'); } catch {} }, 820);
+        }
+
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            if (fx.isConnected) fx.classList.add('ag-bh-go');
+          });
+        });
+
+        setTimeout(() => {
+          if (fx.isConnected) fx.classList.add('ag-bh-out');
+        }, 760);
+
+        handoffFxCleanupTimer = setTimeout(() => {
+          handoffFxCleanupTimer = null;
+          try { fx.remove(); } catch {}
+        }, 1220);
+      } catch {}
+    }
+
     async function playBootCinema(opts) {
       if (!prefsLoaded) {
         await hydrateDiskPrefs();
       }
       const prefs = loadBootPrefs();
       const engine = (opts && opts.engine) || prefs.engine;
+      const isForced = Boolean(opts && opts.force);
+      const source = String((opts && opts.source) || (isForced ? 'manual' : 'auto'));
       if (bootOverlayCleanup) {
+        if (!isForced) return;
         bootOverlayCleanup(true);
       }
       closeBootPopover();
@@ -957,7 +1383,9 @@
         const nativeRes = await ipcRenderer.invoke('ag-sidebar-quota:play-boot-native', {
           engine,
           prefs,
-          isWe2: isWanderingEarth2Theme()
+          isWe2: isWanderingEarth2Theme(),
+          force: isForced,
+          source
         });
         if (nativeRes && nativeRes.ok) return;
       } catch {}
@@ -1041,9 +1469,17 @@
           setTimeout(() => { try { host.remove(); } catch {} }, 180);
           return;
         }
-        host.style.transition = 'opacity 420ms ease';
+        if (!wasSkipped) {
+          triggerWorkspaceHandoffFx({
+            engine,
+            scheme: prefs.c550Scheme,
+            operatorName: prefs.operatorName || '',
+            isWe2: isWanderingEarth2Theme()
+          });
+        }
+        host.style.transition = 'opacity 520ms cubic-bezier(.22,1,.36,1)';
         host.style.opacity = '0';
-        setTimeout(() => { try { host.remove(); } catch {} }, 460);
+        setTimeout(() => { try { host.remove(); } catch {} }, 560);
       }
 
       bootOverlayCleanup = finish;
@@ -1417,10 +1853,19 @@
       }
     }
 
-        function checkThemeTransitionForMoss() {
+    function checkThemeTransitionForMoss() {
+      const paintReady = isThemePaintReady();
+      if (!paintReady) return;
       const we2Active = isWanderingEarth2Theme();
       syncWe2CrtVeil();
-      if (prefsLoaded) syncDiskWe2Flag(we2Active);
+      const elapsedSinceBoot = Date.now() - bootStartedAt;
+      // Avoid writing a false `lastWe2Active: false` to disk while Antigravity is still hydrating plugin themes
+      if (prefsLoaded && (we2Active || elapsedSinceBoot > 6000 || diskLastWe2Active !== true)) {
+        syncDiskWe2Flag(we2Active);
+      }
+      if (!we2Active) {
+        if (!nonWe2StableSince) nonWe2StableSince = Date.now();
+      }
       if (lastWe2Active === null) {
         lastWe2Active = we2Active;
         return;
@@ -1428,15 +1873,29 @@
       if (we2Active !== lastWe2Active) {
         const wasActive = lastWe2Active;
         lastWe2Active = we2Active;
-        syncDiskWe2Flag(we2Active);
+        if (we2Active || elapsedSinceBoot > 6000 || diskLastWe2Active !== true) {
+          syncDiskWe2Flag(we2Active);
+        }
         // Re-render sidebar card immediately so icon/watermark swaps live
         const card = document.getElementById(CARD_ID);
         if (card) renderCardContent(card);
-        // Play boot animation on live switch INTO Wandering Earth 2 theme (unless trigger is 'manual')
-        if (!wasActive && we2Active && Date.now() - bootStartedAt > 2600) {
-          const prefs = loadBootPrefs();
-          if (prefs.trigger !== 'manual') {
-            playBootCinema({ force: false });
+        // Only play boot animation on a genuine live switch from a stable non-WE2 theme INTO WE2
+        // (well after initial cold-launch theme hydration has settled).
+        if (!wasActive && we2Active) {
+          const stableNonWe2Ms = nonWe2StableSince ? (Date.now() - nonWe2StableSince) : 0;
+          nonWe2StableSince = 0;
+          if (elapsedSinceBoot > 12000 && stableNonWe2Ms >= 1500) {
+            const prefs = loadBootPrefs();
+            if (prefs.trigger !== 'manual') {
+              let bootBusy = false;
+              try {
+                const st = ipcRenderer.sendSync('ag-sidebar-quota:get-cold-boot-status-sync');
+                if (st && st.active) bootBusy = true;
+              } catch {}
+              if (!bootBusy) {
+                playBootCinema({ force: false, source: 'theme-switch' });
+              }
+            }
           }
         }
       }
@@ -1599,7 +2058,53 @@
       };
     }
 
+    function fmtTokensShort(n) {
+      const v = Number(n);
+      if (!Number.isFinite(v) || v <= 0) return '0';
+      if (v >= 1000000) return `${(v / 1000000).toFixed(v >= 10000000 ? 1 : 2)}M`;
+      if (v >= 1000) return `${Math.round(v / 1000)}K`;
+      return String(Math.round(v));
+    }
+
+    function ctxLevelClass(pct, thresh) {
+      const n = Number(pct);
+      if (!Number.isFinite(n)) return 'ctx';
+      if (n >= 90) return 'low';
+      if (n >= Math.max(40, Number(thresh) || 80)) return 'warn';
+      return 'ctx';
+    }
+
+    function showPreloadToast(text, isWarn) {
+      try {
+        const old = document.getElementById('ag-sq-toast');
+        if (old) old.remove();
+        const el = document.createElement('div');
+        el.id = 'ag-sq-toast';
+        el.textContent = String(text || '');
+        el.style.cssText = [
+          'position:fixed',
+          'left:50%',
+          'bottom:84px',
+          'transform:translateX(-50%)',
+          'z-index:2147483647',
+          'padding:6px 14px',
+          'border-radius:999px',
+          'font-size:12px',
+          'font-weight:600',
+          'pointer-events:none',
+          'background:color-mix(in srgb, var(--card, #111827) 94%, #000)',
+          'color:var(--foreground, #eef3f8)',
+          `border:1px solid ${isWarn ? 'var(--warning, #f59e0b)' : 'var(--primary, #38b6ff)'}`,
+          'box-shadow:0 8px 24px rgba(0,0,0,0.32)',
+          'backdrop-filter:blur(16px)'
+        ].join(';');
+        (document.body || document.documentElement).appendChild(el);
+        setTimeout(() => { try { el.remove(); } catch {} }, 2400);
+      } catch {}
+    }
+
     function renderCardContent(card) {
+      if (state.draggingThreshold) return;
       const payload = state.data;
       const groups = payload && Array.isArray(payload.groups) ? payload.groups : [];
       const plan = payload && payload.plan ? payload.plan : null;
@@ -1612,10 +2117,25 @@
       const b5 = primaryGroup && (primaryGroup.buckets.find((b) => b.window === '5h') || primaryGroup.buckets[0]);
       const bW = primaryGroup && primaryGroup.buckets.find((b) => b.window === 'weekly');
 
+      const ctx = state.context && state.context.hasConversation && state.context.conversationId === state.activeConvId
+        ? state.context
+        : null;
+      const thresh = clampCompactThreshold(state.autoCompactThreshold);
+      const autoOn = Boolean(state.autoCompactEnabled);
+      const ctxPct = ctx ? Number(ctx.contextPct || 0) : 0;
+      const ctxCls = ctxLevelClass(ctxPct, thresh);
+      const oneShotHere = Boolean(state.oneShotPending && (!state.oneShotConvId || state.oneShotConvId === state.activeConvId));
+
       card.classList.toggle('ag-sq-collapsed', state.collapsed);
 
-      const miniText = primaryGroup
-        ? `5h ${b5 ? fmtPct(b5.remainingPct) : '--'} · 周 ${bW ? fmtPct(bW.remainingPct) : '--'}`
+      const miniParts = [];
+      if (primaryGroup) {
+        miniParts.push(`5h ${b5 ? fmtPct(b5.remainingPct) : '--'}`);
+        if (ctx) miniParts.push(`上下文 ${Math.round(ctxPct)}%`);
+        else if (bW) miniParts.push(`周 ${fmtPct(bW.remainingPct)}`);
+      }
+      const miniText = miniParts.length
+        ? miniParts.join(' · ')
         : (state.loading ? '同步中…' : '模型额度');
 
       if (state.collapsed) {
@@ -1627,7 +2147,7 @@
             `</div>` +
             `<div class="ag-sq-actions">` +
               `<button type="button" class="ag-sq-icon-btn" data-ag-sq="boot-menu" title="开机动画设置 / 预览 (Ctrl+Alt+M)">${PLAY_ICO_SVG}</button>` +
-              `<button type="button" class="ag-sq-icon-btn ${state.loading ? 'spinning' : ''}" data-ag-sq="refresh" title="刷新额度">${REFRESH_SVG}</button>` +
+              `<button type="button" class="ag-sq-icon-btn ${state.loading ? 'spinning' : ''}" data-ag-sq="refresh" title="刷新额度与上下文">${REFRESH_SVG}</button>` +
               `<button type="button" class="ag-sq-icon-btn" data-ag-sq="toggle-collapse" title="展开">${CHEVRON_RIGHT_SVG}</button>` +
             `</div>` +
           `</div>`;
@@ -1638,9 +2158,68 @@
         return;
       }
 
-      let bodyHtml = '';
+      const compBtnLabel = state.compactSubmitting
+        ? '压缩中'
+        : (oneShotHere ? '待压缩' : '压缩');
+      const compBtnCls = oneShotHere ? 'pending' : '';
+      const compBtnTitle = oneShotHere
+        ? '已预约本轮回复结束后自动压缩（点击取消）'
+        : '立即执行 /compact 压缩上下文（回复中点击则预约本轮结束自动压缩）';
+      const autoBtnLabel = autoOn ? `自动 ${thresh}%` : '自动关';
+      const autoBtnTitle = autoOn
+        ? `上下文 ≥ ${thresh}% 时对话结束自动压缩（点击关闭，拖动下方圆点调阈值）`
+        : `点击开启自动压缩（当前阈值 ${thresh}%，拖动下方圆点可调）`;
+
+      let ctxSubLeft = '新建 / 未选对话';
+      if (ctx) {
+        const tokText = `${fmtTokensShort(ctx.contextTokens)} / ${fmtTokensShort(ctx.maxContextTokens)}`;
+        if (oneShotHere) {
+          ctxSubLeft = '已预约本轮结束压缩';
+        } else if (state.composer && state.composer.hasQueuedCompact) {
+          ctxSubLeft = '队列中已有 /compact';
+        } else if (ctx.hasPendingCompact) {
+          ctxSubLeft = '正在压缩上下文…';
+        } else if (ctx.activeSubagents > 0) {
+          ctxSubLeft = `${tokText} · 子代理(${ctx.activeSubagents})`;
+        } else if (ctx.compacted) {
+          ctxSubLeft = `已压缩 · ${tokText}`;
+        } else if (ctx.completedCompactCount > 0) {
+          ctxSubLeft = `${tokText} · 已压${ctx.completedCompactCount}次`;
+        } else {
+          ctxSubLeft = tokText;
+        }
+      }
+      const ctxTitleTip = ctx
+        ? `当前上下文 ${fmtTokensShort(ctx.contextTokens)} / ${fmtTokensShort(ctx.maxContextTokens)} (${ctxPct.toFixed(1)}%) · 拖动进度条圆点可调整自动压缩阈值 (40%–95%)`
+        : '左右拖动进度条圆点可设置自动压缩阈值 (40%–95%)';
+
+      const ctxSectionHtml =
+        `<div class="ag-sq-ctx">` +
+          `<div class="ag-sq-row">` +
+            `<span class="ag-sq-label" title="${escHtml(ctxTitleTip)}">` +
+              `<span class="ag-sq-dot ctx ${ctxCls === 'ctx' ? '' : ctxCls}"></span>` +
+              `<span>上下文</span>` +
+              `<span style="font-variant-numeric:tabular-nums;color:var(--muted-foreground,#8e98a8);font-weight:700">${ctx ? escHtml(`${Math.round(ctxPct)}%`) : '--'}</span>` +
+            `</span>` +
+            `<span class="ag-sq-ctx-btns">` +
+              `<button type="button" class="ag-sq-pill-btn ${compBtnCls}" data-ag-sq="compact-now" ${(!state.activeConvId || state.compactSubmitting) ? 'disabled' : ''} title="${escHtml(compBtnTitle)}">${escHtml(compBtnLabel)}</button>` +
+              `<button type="button" class="ag-sq-pill-btn ${autoOn ? 'on' : ''}" data-ag-sq="toggle-auto-compact" data-ag-sq-auto-btn title="${escHtml(autoBtnTitle)}">${escHtml(autoBtnLabel)}</button>` +
+            `</span>` +
+          `</div>` +
+          `<div class="ag-sq-ctx-meter ${autoOn ? 'auto-on' : ''}" data-ag-sq-meter="1" title="左右拖动圆点设置自动压缩阈值（40%–95%）">` +
+            `<div class="ag-sq-ctx-track"><div class="ag-sq-fill ${ctxCls}" style="width:${Math.max(0, Math.min(100, ctxPct))}%"></div></div>` +
+            `<div class="ag-sq-th-line" data-ag-sq-th-line style="left:${thresh}%"></div>` +
+            `<div class="ag-sq-th-knob" data-ag-sq-th-knob style="left:${thresh}%"></div>` +
+          `</div>` +
+          `<div class="ag-sq-ctx-sub">` +
+            `<span class="ag-sq-ctx-status" title="${escHtml(ctxSubLeft)}">${escHtml(ctxSubLeft)}</span>` +
+            `<span data-ag-sq-th-label>${autoOn ? `≥<b>${thresh}%</b> 自动压` : `阈值 <b>${thresh}%</b>`}</span>` +
+          `</div>` +
+        `</div>`;
+
+      let quotaHtml = '';
       if (!primaryGroup) {
-        bodyHtml = `<div class="ag-sq-empty">${state.loading ? (we2 ? '正在接入 550W 量子节点…' : '正在从百宝袋读取额度…') : escHtml((payload && payload.error) || '暂未获取到额度数据')}</div>`;
+        quotaHtml = `<div class="ag-sq-empty">${state.loading ? (we2 ? '正在接入 550W 量子节点…' : '正在从百宝袋读取额度…') : escHtml((payload && payload.error) || '暂未获取到额度数据')}</div>`;
       } else {
         const pct5 = b5 ? b5.remainingPct : 0;
         const cd5 = b5 ? fmtCountdownZh(b5.resetAtMs) : '';
@@ -1672,33 +2251,33 @@
           }
         }
 
-        bodyHtml =
-          `<div class="ag-sq-body">` +
-            `<div class="ag-sq-metric" data-ag-sq="toggle-details" title="点击展开/收起其他模型与账号信息">` +
-              `<div class="ag-sq-row">` +
-                `<span class="ag-sq-label"><span class="ag-sq-dot"></span><span>5小时额度</span></span>` +
-                `<span class="ag-sq-val">` +
-                  `<span>${escHtml(fmtPct(pct5))}</span>` +
-                  `<span class="ag-sq-reset-pill">${cd5 ? escHtml(cd5) : '满额'}</span>` +
-                `</span>` +
-              `</div>` +
-              `<div class="ag-sq-track"><div class="ag-sq-fill ${cls5}" style="width:${Math.max(0, Math.min(100, pct5))}%"></div></div>` +
+        quotaHtml =
+          `<div class="ag-sq-metric" data-ag-sq="toggle-details" title="点击展开/收起其他模型与账号信息">` +
+            `<div class="ag-sq-row">` +
+              `<span class="ag-sq-label"><span class="ag-sq-dot"></span><span>5小时额度</span></span>` +
+              `<span class="ag-sq-val">` +
+                `<span>${escHtml(fmtPct(pct5))}</span>` +
+                `<span class="ag-sq-reset-pill">${cd5 ? escHtml(cd5) : '满额'}</span>` +
+              `</span>` +
             `</div>` +
-            (bW
-              ? `<div class="ag-sq-metric" data-ag-sq="toggle-details" title="点击展开/收起其他模型与账号信息">` +
-                  `<div class="ag-sq-row">` +
-                    `<span class="ag-sq-label"><span class="ag-sq-dot weekly"></span><span>周额度</span></span>` +
-                    `<span class="ag-sq-val">` +
-                      `<span>${escHtml(fmtPct(pctW))}</span>` +
-                      `<span class="ag-sq-reset-pill">${cdW ? escHtml(cdW) : '满额'}</span>` +
-                    `</span>` +
-                  `</div>` +
-                  `<div class="ag-sq-track"><div class="ag-sq-fill ${clsW}" style="width:${Math.max(0, Math.min(100, pctW))}%"></div></div>` +
-                `</div>`
-              : '') +
-            (extraRows.length ? `<div class="ag-sq-extra">${extraRows.join('')}</div>` : '') +
-          `</div>`;
+            `<div class="ag-sq-track"><div class="ag-sq-fill ${cls5}" style="width:${Math.max(0, Math.min(100, pct5))}%"></div></div>` +
+          `</div>` +
+          (bW
+            ? `<div class="ag-sq-metric" data-ag-sq="toggle-details" title="点击展开/收起其他模型与账号信息">` +
+                `<div class="ag-sq-row">` +
+                  `<span class="ag-sq-label"><span class="ag-sq-dot weekly"></span><span>周额度</span></span>` +
+                  `<span class="ag-sq-val">` +
+                    `<span>${escHtml(fmtPct(pctW))}</span>` +
+                    `<span class="ag-sq-reset-pill">${cdW ? escHtml(cdW) : '满额'}</span>` +
+                  `</span>` +
+                `</div>` +
+                `<div class="ag-sq-track"><div class="ag-sq-fill ${clsW}" style="width:${Math.max(0, Math.min(100, pctW))}%"></div></div>` +
+              `</div>`
+            : '') +
+          (extraRows.length ? `<div class="ag-sq-extra">${extraRows.join('')}</div>` : '');
       }
+
+      const bodyHtml = `<div class="ag-sq-body">${quotaHtml}${ctxSectionHtml}</div>`;
 
       const nextHtml =
         `${bgWatermark}` +
@@ -1710,7 +2289,7 @@
           `</div>` +
           `<div class="ag-sq-actions">` +
             `<button type="button" class="ag-sq-icon-btn" data-ag-sq="boot-menu" title="开机动画设置 / 预览 (Ctrl+Alt+M)">${PLAY_ICO_SVG}</button>` +
-            `<button type="button" class="ag-sq-icon-btn ${state.loading ? 'spinning' : ''}" data-ag-sq="refresh" title="立即刷新额度">${REFRESH_SVG}</button>` +
+            `<button type="button" class="ag-sq-icon-btn ${state.loading ? 'spinning' : ''}" data-ag-sq="refresh" title="立即刷新额度与上下文">${REFRESH_SVG}</button>` +
             `<button type="button" class="ag-sq-icon-btn" data-ag-sq="toggle-collapse" title="折叠为单行">${CHEVRON_DOWN_SVG}</button>` +
           `</div>` +
         `</div>` +
@@ -1734,6 +2313,7 @@
           const act = btn.getAttribute('data-ag-sq');
           if (act === 'refresh') {
             refreshQuota(true);
+            refreshActiveContext(true);
           } else if (act === 'boot-menu') {
             openBootPopover(card);
           } else if (act === 'toggle-collapse') {
@@ -1744,7 +2324,83 @@
             state.showDetails = !state.showDetails;
             saveCardUiPrefs();
             renderCardContent(card);
+          } else if (act === 'compact-now') {
+            void triggerCompactContext({ auto: false });
+          } else if (act === 'toggle-auto-compact') {
+            state.autoCompactEnabled = !state.autoCompactEnabled;
+            saveCardUiPrefs();
+            renderCardContent(card);
+            showPreloadToast(
+              state.autoCompactEnabled
+                ? `已开启自动压缩：上下文 ≥ ${state.autoCompactThreshold}% 时对话结束自动 /compact`
+                : '已关闭自动压缩上下文'
+            );
+            if (state.autoCompactEnabled) {
+              scheduleAutoCompactCheck(1200);
+            } else {
+              clearAutoCompactTimer('auto');
+            }
           }
+        });
+
+        // Interactive threshold slider drag directly on the context progress bar (40% - 95%)
+        card.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return;
+          const meter = e.target && e.target.closest ? e.target.closest('[data-ag-sq-meter]') : null;
+          if (!meter) return;
+          e.preventDefault();
+          e.stopPropagation();
+          state.draggingThreshold = true;
+          meter.classList.add('dragging');
+          try { meter.setPointerCapture(e.pointerId); } catch {}
+
+          const calcPct = (clientX) => {
+            const r = meter.getBoundingClientRect();
+            const norm = (clientX - r.left) / Math.max(1, r.width);
+            return clampCompactThreshold(Math.round(norm * 100));
+          };
+
+          const updateDragVisual = (val) => {
+            state.autoCompactThreshold = val;
+            const line = meter.querySelector('[data-ag-sq-th-line]');
+            const knob = meter.querySelector('[data-ag-sq-th-knob]');
+            const autoBtn = card.querySelector('[data-ag-sq-auto-btn]');
+            const thLbl = card.querySelector('[data-ag-sq-th-label]');
+            if (line) line.style.left = `${val}%`;
+            if (knob) knob.style.left = `${val}%`;
+            if (autoBtn && state.autoCompactEnabled) autoBtn.textContent = `自动 ${val}%`;
+            if (thLbl) thLbl.innerHTML = state.autoCompactEnabled ? `≥<b>${val}%</b> 自动压` : `阈值 <b>${val}%</b>`;
+          };
+
+          updateDragVisual(calcPct(e.clientX));
+
+          const onMove = (ev) => {
+            if (!state.draggingThreshold) return;
+            updateDragVisual(calcPct(ev.clientX));
+          };
+          const onUp = (ev) => {
+            if (!state.draggingThreshold) return;
+            state.draggingThreshold = false;
+            meter.classList.remove('dragging');
+            try { meter.releasePointerCapture(ev.pointerId); } catch {}
+            window.removeEventListener('pointermove', onMove, true);
+            window.removeEventListener('pointerup', onUp, true);
+            window.removeEventListener('pointercancel', onUp, true);
+
+            const finalVal = calcPct(ev.clientX);
+            state.autoCompactThreshold = finalVal;
+            if (!state.autoCompactEnabled) {
+              state.autoCompactEnabled = true;
+            }
+            saveCardUiPrefs();
+            renderCardContent(card);
+            showPreloadToast(`已设置上下文 ≥ ${finalVal}% 时对话结束自动压缩`);
+            scheduleAutoCompactCheck(1400);
+          };
+
+          window.addEventListener('pointermove', onMove, true);
+          window.addEventListener('pointerup', onUp, true);
+          window.addEventListener('pointercancel', onUp, true);
         });
       }
       return card;
@@ -2695,16 +3351,588 @@
       }, true);
     }
 
+    // ===== Main-World Context & Auto-Compact Bridge (React Fiber + Safe Fallback) =====
+    function contextCompactBridgeMainWorld() {
+      if (window.__AG_SIDEBAR_COMPACT_BRIDGE__) return;
+      window.__AG_SIDEBAR_COMPACT_BRIDGE__ = true;
+
+      const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+      const getLatestFiber = (el) => {
+        if (!el) return null;
+        const fk = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
+        let f = fk && el[fk];
+        if (!f) return null;
+        if (f.alternate) {
+          let root = f;
+          while (root.return) root = root.return;
+          if (root.stateNode && root.stateNode.current && root !== root.stateNode.current) {
+            f = f.alternate;
+          }
+        }
+        return f;
+      };
+
+      const itemLooksLikeCompact = (item) => {
+        if (!item) return false;
+        if (typeof item === 'string') return /^\s*\/compact(?:\s|$)/i.test(item);
+        if (typeof item === 'object') {
+          if (typeof item.text === 'string' && /^\s*\/compact(?:\s|$)/i.test(item.text)) return true;
+          if (typeof item.userResponse === 'string' && /^\s*\/compact(?:\s|$)/i.test(item.userResponse)) return true;
+          const items = Array.isArray(item.items) ? item.items : (Array.isArray(item.chunks) ? item.chunks : []);
+          for (const ch of items) {
+            if (!ch || typeof ch !== 'object') continue;
+            const c = ch.chunk || ch;
+            if (c.case === 'text' && typeof c.value === 'string' && /^\s*\/compact(?:\s|$)/i.test(c.value)) return true;
+            const si = c.value && c.value.scopeItem;
+            if (si && si.case === 'slashCommand' && si.value && si.value.info && si.value.info.name === 'compact') return true;
+          }
+        }
+        return false;
+      };
+
+      const readActiveConversationId = () => {
+        const seeds = [
+          document.querySelector('button[data-testid="model-selector-trigger"]'),
+          document.querySelector('[data-testid="agent-input-box"]')
+        ].filter(Boolean);
+        for (const el of seeds) {
+          let f = getLatestFiber(el);
+          for (let i = 0; f && i < 36; f = f.return, i++) {
+            const p = f.memoizedProps;
+            if (!p || typeof p !== 'object') continue;
+            const cand = p.value && typeof p.value === 'object' ? p.value : p;
+            for (const key of ['conversationId', 'activeConversationId', 'cascadeId']) {
+              const v = cand[key];
+              if (typeof v === 'string' && UUID_RE.test(v)) {
+                const m = UUID_RE.exec(v);
+                if (m) return m[0].toLowerCase();
+              }
+            }
+          }
+        }
+        try {
+          const loc = `${window.location.pathname || ''} ${window.location.search || ''} ${window.location.hash || ''}`;
+          const m = UUID_RE.exec(loc);
+          if (m) return m[0].toLowerCase();
+        } catch {}
+        return '';
+      };
+
+      const readComposerControl = () => {
+        const ib = document.querySelector('[data-testid="agent-input-box"]');
+        if (!ib) return null;
+        let f = getLatestFiber(ib);
+        let propsFound = null;
+        for (let i = 0; f && i < 20; f = f.return, i++) {
+          const p = f.memoizedProps;
+          if (p && typeof p === 'object' && typeof p.handleSubmit === 'function') {
+            propsFound = p;
+            break;
+          }
+        }
+        const hasCancelBtn = Boolean(document.querySelector('button[data-testid="input-cancel-button"]'));
+        const isRunning = Boolean(propsFound && propsFound.isRunning) || hasCancelBtn;
+
+        let queuedCount = 0;
+        let hasQueuedCompact = false;
+        const qCard = ib.querySelector('[data-testid="queued-messages-card"]') || document.querySelector('[data-testid="queued-messages-card"]');
+        if (qCard) {
+          try {
+            let qf = getLatestFiber(qCard);
+            const seenItems = [];
+            for (let i = 0; qf && i < 12; qf = qf.return, i++) {
+              const qp = qf.memoizedProps;
+              if (qp && Array.isArray(qp.queuedUserInputs) && qp.queuedUserInputs.length > 0) {
+                queuedCount = Math.max(queuedCount, qp.queuedUserInputs.length);
+                seenItems.push(...qp.queuedUserInputs);
+              }
+              if (qp && Array.isArray(qp.queuedMessages) && qp.queuedMessages.length > 0) {
+                queuedCount = Math.max(queuedCount, qp.queuedMessages.length);
+                seenItems.push(...qp.queuedMessages);
+              }
+            }
+            if (seenItems.some(itemLooksLikeCompact)) hasQueuedCompact = true;
+          } catch {}
+          if (!hasQueuedCompact && /\/compact(?:\s|$)/i.test(qCard.textContent || '')) {
+            hasQueuedCompact = true;
+          }
+          if (queuedCount === 0 && (qCard.textContent || '').trim().length > 0) {
+            queuedCount = 1;
+          }
+        }
+
+        const editor = ib.querySelector('[contenteditable="true"]') || ib.querySelector('textarea');
+        const draftRaw = editor
+          ? String(editor.tagName === 'TEXTAREA' ? editor.value : (editor.textContent || '')).replace(/\u200B/g, '').trim()
+          : '';
+        const hasDraft = Boolean(draftRaw && !/^\/compact$/i.test(draftRaw));
+
+        const compactDef = propsFound && Array.isArray(propsFound.slashCommandItems)
+          ? propsFound.slashCommandItems.find((x) => (x && x.info && x.info.name === 'compact') || (x && x.title === 'compact'))
+          : null;
+
+        return {
+          ib,
+          props: propsFound,
+          compactDef,
+          isRunning,
+          queuedCount,
+          hasQueuedCompact,
+          hasDraft,
+          canDirectSubmit: Boolean(propsFound && typeof propsFound.handleSubmit === 'function' && compactDef && compactDef.info)
+        };
+      };
+
+      const submitCompactNow = async () => {
+        const ctrl = readComposerControl();
+        if (!ctrl) return { ok: false, reason: 'no-composer' };
+        if (ctrl.hasQueuedCompact) return { ok: false, reason: 'queued-compact-exists' };
+        if (ctrl.isRunning) return { ok: false, reason: 'agent-running' };
+
+        // Channel 1: Native React Fiber handleSubmit with official SlashCommandScopeItem (never touches user draft)
+        if (ctrl.canDirectSubmit) {
+          try {
+            const chunk = {
+              $typeName: 'exa.codeium_common_pb.TextOrScopeItem',
+              chunk: {
+                case: 'item',
+                value: {
+                  $typeName: 'exa.codeium_common_pb.ContextScopeItem',
+                  scopeItem: {
+                    case: 'slashCommand',
+                    value: {
+                      $typeName: 'exa.codeium_common_pb.SlashCommandScopeItem',
+                      info: ctrl.compactDef.info,
+                      argumentValues: {}
+                    }
+                  }
+                }
+              }
+            };
+            await ctrl.props.handleSubmit([chunk], [], () => {});
+            return { ok: true, method: 'fiber' };
+          } catch {}
+        }
+
+        // Channel 2: Safe DOM fallback (only when input box is empty so user draft is never overwritten)
+        if (ctrl.hasDraft) return { ok: false, reason: 'has-draft' };
+        const editor = ctrl.ib.querySelector('[contenteditable="true"]') || ctrl.ib.querySelector('textarea');
+        if (!editor) return { ok: false, reason: 'no-editor' };
+        try {
+          editor.focus();
+          if (editor.tagName === 'TEXTAREA') {
+            const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+            if (setter) setter.call(editor, '/compact');
+            else editor.value = '/compact';
+            editor.dispatchEvent(new InputEvent('input', { bubbles: true, data: '/compact', inputType: 'insertText' }));
+          } else {
+            document.execCommand('insertText', false, '/compact');
+          }
+          await new Promise((r) => setTimeout(r, 120));
+          const sendBtn = ctrl.ib.querySelector('button[data-testid="send-button"]') || ctrl.ib.querySelector('button[type="submit"]');
+          if (sendBtn && !sendBtn.disabled) {
+            sendBtn.click();
+          } else {
+            editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+          }
+          return { ok: true, method: 'dom' };
+        } catch (err) {
+          return { ok: false, reason: (err && err.message) || 'submit-error' };
+        }
+      };
+
+      window.addEventListener('message', (ev) => {
+        if (ev.source !== window || !ev.data || typeof ev.data !== 'object') return;
+        const msg = ev.data;
+        if (msg.type === 'ag-sq-compact:probe') {
+          const convId = readActiveConversationId();
+          const ctrl = readComposerControl();
+          window.postMessage({
+            type: 'ag-sq-compact:probe-result',
+            reqId: msg.reqId,
+            payload: {
+              conversationId: convId,
+              composer: ctrl ? {
+                isRunning: ctrl.isRunning,
+                queuedCount: ctrl.queuedCount,
+                hasQueuedCompact: ctrl.hasQueuedCompact,
+                hasDraft: ctrl.hasDraft,
+                canDirectSubmit: ctrl.canDirectSubmit
+              } : null
+            }
+          }, '*');
+        } else if (msg.type === 'ag-sq-compact:submit') {
+          submitCompactNow().then((res) => {
+            window.postMessage({
+              type: 'ag-sq-compact:submit-result',
+              reqId: msg.reqId,
+              payload: res
+            }, '*');
+          });
+        }
+      });
+    }
+
     let starlightInjected = false;
+    let compactBridgeInjected = false;
     function injectStarlightPicker() {
-      if (starlightInjected || !webFrame || typeof webFrame.executeJavaScript !== 'function') return;
-      starlightInjected = true;
-      try {
-        webFrame.executeJavaScript(`(${starlightPickerMainWorld.toString()})();`).catch(() => {
+      if (!webFrame || typeof webFrame.executeJavaScript !== 'function') return;
+      if (!starlightInjected) {
+        starlightInjected = true;
+        try {
+          webFrame.executeJavaScript(`(${starlightPickerMainWorld.toString()})();`).catch(() => {
+            starlightInjected = false;
+          });
+        } catch {
           starlightInjected = false;
+        }
+      }
+      if (!compactBridgeInjected) {
+        compactBridgeInjected = true;
+        try {
+          webFrame.executeJavaScript(`(${contextCompactBridgeMainWorld.toString()})();`).catch(() => {
+            compactBridgeInjected = false;
+          });
+        } catch {
+          compactBridgeInjected = false;
+        }
+      }
+    }
+
+    // ===== Preload Auto-Compact Guard & Orchestration =====
+    let bridgeSeq = 0;
+    const bridgeWaiters = new Map();
+    const lastCompactByConv = new Map(); // convId -> { at, reqCount, completedCompactCount }
+    let autoCompactTimer = null;
+    let autoCompactTimerKind = ''; // 'oneshot' | 'auto' | ''
+    let lastObservedConvId = null;
+    let wasComposerBusy = false;
+    let contextFetchInFlight = false;
+
+    window.addEventListener('message', (ev) => {
+      if (ev.source !== window || !ev.data || typeof ev.data !== 'object') return;
+      const msg = ev.data;
+      if (msg.type === 'ag-sq-compact:probe-result' || msg.type === 'ag-sq-compact:submit-result') {
+        const waiter = bridgeWaiters.get(msg.reqId);
+        if (waiter) {
+          clearTimeout(waiter.timer);
+          bridgeWaiters.delete(msg.reqId);
+          waiter.resolve(msg.payload);
+        }
+      }
+    });
+
+    function callCompactBridge(type, timeoutMs) {
+      injectStarlightPicker();
+      return new Promise((resolve) => {
+        const reqId = ++bridgeSeq;
+        const timer = setTimeout(() => {
+          bridgeWaiters.delete(reqId);
+          resolve(null);
+        }, timeoutMs || 1500);
+        bridgeWaiters.set(reqId, { resolve, timer });
+        try {
+          window.postMessage({ type, reqId }, '*');
+        } catch {
+          clearTimeout(timer);
+          bridgeWaiters.delete(reqId);
+          resolve(null);
+        }
+      });
+    }
+
+    function evaluateAutoCompactGuard({
+      threshold = 80,
+      context = null,
+      control = null,
+      prevRecord = null,
+      activeConversationId = '',
+      now = Date.now()
+    } = {}) {
+      if (!control || control.isRunning) return { allow: false, reason: 'agent-running' };
+      if (control.hasQueuedCompact) return { allow: false, reason: 'queued-compact-exists' };
+      if (Number(control.queuedCount || 0) > 0) return { allow: false, reason: 'queued-messages-pending' };
+      if (!context || typeof context !== 'object' || !context.hasConversation) return { allow: false, reason: 'no-context' };
+      if (activeConversationId && context.conversationId && activeConversationId !== context.conversationId) {
+        return { allow: false, reason: 'conversation-mismatch' };
+      }
+      if (context.runState && context.runState !== 'RUN_STATE_IDLE') {
+        return { allow: false, reason: 'backend-running' };
+      }
+      if (Number(context.activeSubagents || 0) > 0) {
+        return { allow: false, reason: 'subagents-running' };
+      }
+      if (context.hasPendingCompact) return { allow: false, reason: 'pending-compact-step' };
+      if (context.compacted) return { allow: false, reason: 'already-compacted' };
+
+      const pct = Number(context.contextPct || 0);
+      if (pct < Number(threshold ?? 80)) return { allow: false, reason: 'below-threshold' };
+
+      if (prevRecord && typeof prevRecord === 'object') {
+        const curCompleted = Number(context.completedCompactCount ?? 0);
+        const prevCompleted = Number(prevRecord.completedCompactCount);
+        // Strictly block duplicate auto-/compact until the previously triggered one actually records a CHECKPOINT
+        if (Number.isFinite(prevCompleted) && prevCompleted >= 0 && curCompleted <= prevCompleted) {
+          return { allow: false, reason: 'awaiting-previous-compact-completion' };
+        }
+        if (now - Number(prevRecord.at || 0) < 60000) {
+          return { allow: false, reason: 'cooldown' };
+        }
+        const reqCount = Number(context.requestCount || 0);
+        if (reqCount > 0 && reqCount <= Number(prevRecord.reqCount || 0)) {
+          return { allow: false, reason: 'no-new-requests' };
+        }
+      }
+      return { allow: true, reason: 'ok' };
+    }
+
+    function clearAutoCompactTimer(kindFilter) {
+      if (!autoCompactTimer) return;
+      if (kindFilter && autoCompactTimerKind !== kindFilter) return;
+      clearTimeout(autoCompactTimer);
+      autoCompactTimer = null;
+      autoCompactTimerKind = '';
+    }
+
+    function scheduleAutoCompactCheck(delayMs) {
+      if (!state.autoCompactEnabled) return;
+      if (autoCompactTimer && autoCompactTimerKind === 'oneshot') return;
+      clearAutoCompactTimer('auto');
+      autoCompactTimerKind = 'auto';
+      autoCompactTimer = setTimeout(async () => {
+        autoCompactTimer = null;
+        autoCompactTimerKind = '';
+        if (!state.autoCompactEnabled) return;
+        const probe = await callCompactBridge('ag-sq-compact:probe', 1500);
+        if (!probe || !probe.conversationId) return;
+        state.activeConvId = probe.conversationId;
+        state.composer = probe.composer;
+        const ctx = await refreshActiveContext(true);
+        const prevRecord = lastCompactByConv.get(probe.conversationId) || null;
+        const guard = evaluateAutoCompactGuard({
+          threshold: clampCompactThreshold(state.autoCompactThreshold),
+          context: ctx,
+          control: probe.composer,
+          prevRecord,
+          activeConversationId: probe.conversationId
         });
+        if (guard.allow) {
+          await triggerCompactContext({ auto: true });
+        }
+      }, delayMs || 1800);
+    }
+
+    async function refreshActiveContext(force) {
+      const convId = state.activeConvId;
+      if (!convId) {
+        if (state.context) {
+          state.context = null;
+          const card = document.getElementById(CARD_ID);
+          if (card) renderCardContent(card);
+        }
+        return null;
+      }
+      if (contextFetchInFlight && !force) return state.context;
+      contextFetchInFlight = true;
+      try {
+        const res = await ipcRenderer.invoke('ag-sidebar-quota:get-context', {
+          conversationId: convId,
+          force: Boolean(force)
+        });
+        if (res && typeof res === 'object' && state.activeConvId === convId) {
+          state.context = res;
+          const card = document.getElementById(CARD_ID);
+          if (card) renderCardContent(card);
+          return res;
+        }
+      } catch {}
+      finally {
+        contextFetchInFlight = false;
+      }
+      return state.context;
+    }
+
+    async function triggerCompactContext({ auto = false } = {}) {
+      if (state.compactSubmitting) return false;
+      const probe = await callCompactBridge('ag-sq-compact:probe', 1500);
+      const convId = (probe && probe.conversationId) || state.activeConvId;
+      const ctrl = probe && probe.composer;
+      if (!convId || !ctrl) {
+        if (!auto) showPreloadToast('当前未处于可压缩的对话窗口', true);
+        return false;
+      }
+      state.activeConvId = convId;
+      state.composer = ctrl;
+
+      if (ctrl.hasQueuedCompact) {
+        if (!auto) showPreloadToast('排队队列中已存在待执行的 /compact，无需重复提交');
+        return false;
+      }
+
+      const ctx = await refreshActiveContext(true);
+      const backendBusy = Boolean(ctx && ((ctx.runState && ctx.runState !== 'RUN_STATE_IDLE') || ctx.activeSubagents > 0));
+      if (ctrl.isRunning || backendBusy) {
+        if (!auto) {
+          if (state.oneShotPending && state.oneShotConvId === convId) {
+            state.oneShotPending = false;
+            state.oneShotConvId = '';
+            showPreloadToast('已取消预约压缩');
+          } else {
+            state.oneShotPending = true;
+            state.oneShotConvId = convId;
+            showPreloadToast('当前正在回复中，已预约在本轮结束后自动压缩上下文');
+          }
+          const card = document.getElementById(CARD_ID);
+          if (card) renderCardContent(card);
+        }
+        return false;
+      }
+
+      if (auto) {
+        const guard = evaluateAutoCompactGuard({
+          threshold: clampCompactThreshold(state.autoCompactThreshold),
+          context: ctx,
+          control: ctrl,
+          prevRecord: lastCompactByConv.get(convId) || null,
+          activeConversationId: convId
+        });
+        if (!guard.allow) return false;
+      }
+
+      const prevRecord = lastCompactByConv.get(convId);
+      const nextRecord = {
+        at: Date.now(),
+        reqCount: Number((ctx && ctx.requestCount) || 0),
+        completedCompactCount: Number((ctx && ctx.completedCompactCount) || 0)
+      };
+
+      state.compactSubmitting = true;
+      lastCompactByConv.set(convId, nextRecord);
+      state.oneShotPending = false;
+      state.oneShotConvId = '';
+      const cardBefore = document.getElementById(CARD_ID);
+      if (cardBefore) renderCardContent(cardBefore);
+
+      try {
+        const submitRes = await callCompactBridge('ag-sq-compact:submit', 4000);
+        if (submitRes && submitRes.ok) {
+          const pctNow = Math.round(Number((ctx && ctx.contextPct) || 0));
+          showPreloadToast(
+            auto
+              ? `上下文已达 ${pctNow}%（≥ ${clampCompactThreshold(state.autoCompactThreshold)}%），已自动执行 /compact`
+              : '已发送 /compact 压缩上下文，完成后将自动更新占比'
+          );
+          setTimeout(() => { void refreshActiveContext(true); }, 2000);
+          setTimeout(() => { void refreshActiveContext(true); }, 5500);
+          setTimeout(() => { void refreshActiveContext(true); }, 10000);
+          setTimeout(() => { void refreshActiveContext(true); }, 16000);
+          return true;
+        }
+        if (prevRecord) lastCompactByConv.set(convId, prevRecord);
+        else lastCompactByConv.delete(convId);
+        if (!auto) {
+          const reason = submitRes && submitRes.reason;
+          if (reason === 'has-draft') {
+            showPreloadToast('输入框中有未发送草稿，请清空后再试或手动输入 /compact', true);
+          } else {
+            showPreloadToast('暂无法触发 /compact，请稍后重试', true);
+          }
+        }
+        return false;
       } catch {
-        starlightInjected = false;
+        if (prevRecord) lastCompactByConv.set(convId, prevRecord);
+        else lastCompactByConv.delete(convId);
+        return false;
+      } finally {
+        state.compactSubmitting = false;
+        const cardAfter = document.getElementById(CARD_ID);
+        if (cardAfter) renderCardContent(cardAfter);
+      }
+    }
+
+    let lastContextPollAt = 0;
+    async function pollContextAndAutoCompactTick() {
+      if (document.visibilityState !== 'visible') return;
+      const probe = await callCompactBridge('ag-sq-compact:probe', 1200);
+      if (!probe) return;
+
+      const convId = String(probe.conversationId || '');
+      const ctrl = probe.composer || null;
+      const busyNow = Boolean(ctrl && ctrl.isRunning);
+
+      if (convId !== state.activeConvId) {
+        state.activeConvId = convId;
+        state.composer = ctrl;
+        state.context = null;
+        lastObservedConvId = convId;
+        wasComposerBusy = busyNow;
+        clearAutoCompactTimer();
+        if (state.oneShotPending && state.oneShotConvId && state.oneShotConvId !== convId) {
+          state.oneShotPending = false;
+          state.oneShotConvId = '';
+        }
+        const card = document.getElementById(CARD_ID);
+        if (card) renderCardContent(card);
+        if (convId) {
+          lastContextPollAt = Date.now();
+          await refreshActiveContext(true);
+        }
+        return;
+      }
+
+      state.composer = ctrl;
+      if (lastObservedConvId === null) {
+        lastObservedConvId = convId;
+        wasComposerBusy = busyNow;
+      }
+      const justFinishedTurn = wasComposerBusy && !busyNow;
+      wasComposerBusy = busyNow;
+
+      if (justFinishedTurn && convId) {
+        lastContextPollAt = Date.now();
+        await refreshActiveContext(true);
+        if (state.oneShotPending && state.oneShotConvId === convId) {
+          clearAutoCompactTimer();
+          autoCompactTimerKind = 'oneshot';
+          autoCompactTimer = setTimeout(() => {
+            autoCompactTimer = null;
+            autoCompactTimerKind = '';
+            void triggerCompactContext({ auto: false });
+          }, 1200);
+          return;
+        }
+        if (state.autoCompactEnabled) {
+          scheduleAutoCompactCheck(1800);
+        }
+        return;
+      }
+
+      const now = Date.now();
+      const pollInterval = busyNow ? 5000 : 8000;
+      if (convId && now - lastContextPollAt >= pollInterval) {
+        lastContextPollAt = now;
+        const ctx = await refreshActiveContext(false);
+        // Handle pending one-shot if backend just became idle (e.g. after background subagent finished)
+        if (!busyNow && ctx && (!ctx.runState || ctx.runState === 'RUN_STATE_IDLE') && Number(ctx.activeSubagents || 0) === 0) {
+          if (state.oneShotPending && state.oneShotConvId === convId && !autoCompactTimer) {
+            autoCompactTimerKind = 'oneshot';
+            autoCompactTimer = setTimeout(() => {
+              autoCompactTimer = null;
+              autoCompactTimerKind = '';
+              void triggerCompactContext({ auto: false });
+            }, 1000);
+          } else if (state.autoCompactEnabled && !autoCompactTimer && Number(ctx.contextPct || 0) >= clampCompactThreshold(state.autoCompactThreshold)) {
+            const guard = evaluateAutoCompactGuard({
+              threshold: clampCompactThreshold(state.autoCompactThreshold),
+              context: ctx,
+              control: ctrl,
+              prevRecord: lastCompactByConv.get(convId) || null,
+              activeConversationId: convId
+            });
+            if (guard.allow) scheduleAutoCompactCheck(1600);
+          }
+        }
       }
     }
 
@@ -2726,11 +3954,19 @@
       injectStarlightPicker();
       refreshQuota(false);
 
+      // Receive synchronized Layer 2 workspace arrival cue from native boot engine
+      try {
+        ipcRenderer.removeAllListeners('ag-sidebar-quota:boot-handoff');
+        ipcRenderer.on('ag-sidebar-quota:boot-handoff', (_ev, payload) => {
+          triggerWorkspaceHandoffFx(payload);
+        });
+      } catch {}
+
       // Manual replay hotkey: Ctrl + Alt + M
       document.addEventListener('keydown', (e) => {
         if (e.ctrlKey && e.altKey && (e.key === 'm' || e.key === 'M')) {
           e.preventDefault();
-          playBootCinema({ force: true });
+          playBootCinema({ force: true, source: 'hotkey' });
         }
       }, true);
 
@@ -2739,7 +3975,11 @@
         syncWe2CrtVeil();
         const card = document.getElementById(CARD_ID);
         if (card) renderCardContent(card);
-        syncDiskWe2Flag(isWanderingEarth2Theme());
+        const paintReady = isThemePaintReady();
+        const detectedWe2 = paintReady ? isWanderingEarth2Theme() : false;
+        if (paintReady && (detectedWe2 || diskLastWe2Active !== true)) {
+          syncDiskWe2Flag(detectedWe2);
+        }
 
         // Check whether main process ALREADY launched zero-flash native WebContentsView splash at window creation
         let nativeHandled = false;
@@ -2754,7 +3994,13 @@
 
         if (nativeHandled) {
           try { sessionStorage.setItem('ag_moss_boot_done_v1', '1'); } catch {}
-          lastWe2Active = isWanderingEarth2Theme();
+          // Seed lastWe2Active from disk when cold theme CSS hasn't painted yet so late hydration NEVER double-triggers!
+          if (diskLastWe2Active === true) {
+            lastWe2Active = true;
+            nonWe2StableSince = 0;
+          } else if (paintReady) {
+            lastWe2Active = detectedWe2;
+          }
           return;
         }
 
@@ -2766,19 +4012,33 @@
           const maxPolls = 14;
           const pollTimer = setInterval(() => {
             polls++;
+            // Re-check main-process cold boot claim every tick to close the multi-view race window
+            try {
+              const st = ipcRenderer.sendSync('ag-sidebar-quota:get-cold-boot-status-sync');
+              if (st && (st.played || st.active || (st.claimed && st.nativeSupported))) {
+                clearInterval(pollTimer);
+                try { sessionStorage.setItem('ag_moss_boot_done_v1', '1'); } catch {}
+                if (diskLastWe2Active === true) lastWe2Active = true;
+                return;
+              }
+            } catch {}
             const currentPrefs = loadBootPrefs();
             if (shouldAutoPlayBoot(currentPrefs)) {
               clearInterval(pollTimer);
               lastWe2Active = isWanderingEarth2Theme();
               try { sessionStorage.setItem('ag_moss_boot_done_v1', '1'); } catch {}
-              playBootCinema({ force: false });
+              playBootCinema({ force: false, source: 'cold-fallback' });
             } else if (polls >= maxPolls) {
               clearInterval(pollTimer);
-              lastWe2Active = isWanderingEarth2Theme();
+              if (isThemePaintReady()) lastWe2Active = isWanderingEarth2Theme();
             }
           }, 180);
         } else {
-          lastWe2Active = isWanderingEarth2Theme();
+          if (diskLastWe2Active === true) {
+            lastWe2Active = true;
+          } else if (paintReady) {
+            lastWe2Active = detectedWe2;
+          }
         }
       });
 
@@ -2786,7 +4046,7 @@
         if (!node) return false;
         const el = node.nodeType === 1 ? node : node.parentElement;
         if (!el || typeof el.closest !== 'function') return false;
-        return Boolean(el.closest(`#${CARD_ID}, #${BOOT_POPOVER_ID}, #${BOOT_HOST_ID}, #${CRT_VEIL_ID}`));
+        return Boolean(el.closest(`#${CARD_ID}, #${BOOT_POPOVER_ID}, #${BOOT_HOST_ID}, #${CRT_VEIL_ID}, #${HANDOFF_FX_ID}, #ag-sq-toast`));
       }
 
       const mo = new MutationObserver((records) => {
@@ -2805,7 +4065,13 @@
       window.addEventListener('focus', () => {
         scheduleMount();
         if (Date.now() - state.lastFetchAt > 15000) refreshQuota(false);
+        void pollContextAndAutoCompactTick();
       });
+
+      setTimeout(() => { void pollContextAndAutoCompactTick(); }, 1200);
+      setInterval(() => {
+        void pollContextAndAutoCompactTick();
+      }, 1500);
 
       setInterval(() => {
         checkThemeTransitionForMoss();

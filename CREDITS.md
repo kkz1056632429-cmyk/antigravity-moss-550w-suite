@@ -25,7 +25,8 @@
 - **说明**：`boot-pack/550c/` 经典 47 节点无人机接管 HUD 动画源自 Voidpocket 的 `550C-source.html` 创意与前端实现。
 
 ### 4. `agy-beautify`（交互设计灵感）
-- **说明**：左侧输入框星光液态玻璃模型与思考强度拖动滑块（低/中/高/极高）的视觉和交互体验参考了社区 `agy-beautify` 方案，并针对双模式主题变量与 Antigravity 原生 Fiber 状态更新做了独立实现。
+- **仓库地址**：https://github.com/hongyanmo/agy-beautify
+- **说明**：左侧输入框星光液态玻璃模型与思考强度拖动滑块（低/中/高/极高），以及左侧额度卡内的上下文占用进度条、可拖动阈值圆点（40%–95%）、一键/预约 `/compact` 与防重复压缩门控的交互体验均参考了社区 `agy-beautify` 方案，并针对双模式主题变量、本地守护进程精确窗口接口与磁盘 `prefs.json` 持久化做了独立实现。
 
 ### 5. `gemini-neko-cockpit`（猫娘观察窗）
 - **说明**：`setup.cjs` 的 `AG_SIDEBAR_QUOTA_BEGIN ~ END` 无损标记块机制专门针对与 `gemini-neko-cockpit` 及 `AG_ZH` 汉化补丁和平共存而设计。
